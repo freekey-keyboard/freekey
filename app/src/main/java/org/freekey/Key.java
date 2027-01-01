@@ -7,6 +7,8 @@ import java.util.List;
 final class Key {
     static final int SHIFT = -1, SYMBOLS = -2, LETTERS = -3, ENTER = -4, DELETE = -5, SYMBOLS2 = -6;
     static final int PAGE_LETTERS = 0, PAGE_SYMBOLS = 1, PAGE_SYMBOLS2 = 2;
+    /** Where the ?123 page puts the digits. */
+    static final int NUMBERS_ROW = 0, NUMBERS_RIGHT = 1, NUMBERS_LEFT = 2;
 
     final String label;
     final int code;      // a character, or one of the codes above
@@ -27,26 +29,39 @@ final class Key {
     float cy() { return y + h / 2; }
 
     /** Rows of the given page. Positions are filled in by {@link #layout}. */
-    static List<List<Key>> page(int page) {
+    static List<List<Key>> page(int page, boolean numberRow, int numbers) {
         List<List<Key>> rows = new ArrayList<>();
         if (page == PAGE_LETTERS) {
-            rows.add(chars("qwertyuiop",
-                    new String[]{"1", "2", "3èéêë", "4", "5", "6ý", "7ùúûü", "8ìíîï", "9òóôöø", "0"}));
+            if (numberRow) rows.add(chars("1234567890", new String[10]));
+            rows.add(chars("qwertyuiop", numberRow
+                    ? new String[]{null, null, "èéêë", null, null, "ý", "ùúûü", "ìíîï", "òóôöø", null}
+                    : new String[]{"1", "2", "3èéêë", "4", "5", "6ý", "7ùúûü", "8ìíîï", "9òóôöø", "0"}));
             rows.add(chars("asdfghjkl", new String[]{"@àáâäæã", "#ß", "&", "*", "-–—", "+", "=", "(", ")"}));
             rows.add(third("⇧", SHIFT, chars("zxcvbnm", new String[]{"_", "€$£", "\"ç", "'’`", ":", ";ñ", "/"})));
-            rows.add(bottom("?123", SYMBOLS));
+            rows.add(bottom("?123", SYMBOLS, NUMBERS_ROW));
+        } else if (page == PAGE_SYMBOLS && numbers != NUMBERS_ROW) { // the digits in columns, as on a phone keypad
+            boolean left = numbers == NUMBERS_LEFT;
+            rows.add(framed(new Key("@", '@', null, 1.5f),
+                    keypad(left, "#€%&", new String[]{null, "$£¥", "‰", null}, "123",
+                    new String[]{"¹½⅓¼", "²", "³¾"}), new Key("-", '-', "_–—", 1.5f)));
+            rows.add(framed(new Key("\"", '"', "«»“”", 1.5f),
+                    keypad(left, "()/*", new String[]{"<[{", ">]}", "\\|", null}, "456",
+                    new String[]{"⁴", null, null}), new Key("+", '+', "=±≠", 1.5f)));
+            rows.add(third("=\\<", SYMBOLS2,
+                    keypad(left, "':!?", new String[]{"‘’", null, "¡", "¿"}, "789", new String[3])));
+            rows.add(bottom("ABC", LETTERS, numbers));
         } else if (page == PAGE_SYMBOLS) {
             rows.add(chars("1234567890", new String[]{"¹½⅓¼", "²", "³¾", "⁴", null, null, null, null, null, "°"}));
             rows.add(chars("@#€%&-+()/",
                     new String[]{null, null, "$£¥", "‰", null, "_–—", "=±≠", "<[{", ">]}", "\\|"}));
             rows.add(third("=\\<", SYMBOLS2,
                     chars("\"*':;!?", new String[]{"«»“”", null, "‘’", null, null, "¡", "¿"})));
-            rows.add(bottom("ABC", LETTERS));
+            rows.add(bottom("ABC", LETTERS, NUMBERS_ROW));
         } else {
             rows.add(chars("~`|•√π÷×¶∆", new String[10]));
             rows.add(chars("£$¥^°={}[]", new String[10]));
             rows.add(third("?123", SYMBOLS, chars("_<>\\©®✓", new String[]{null, null, null, null, null, "™", null})));
-            rows.add(bottom("ABC", LETTERS));
+            rows.add(bottom("ABC", LETTERS, NUMBERS_ROW));
         }
         return rows;
     }
@@ -61,17 +76,35 @@ final class Key {
     }
 
     private static List<Key> third(String switchLabel, int switchCode, List<Key> row) {
-        row.add(0, new Key(switchLabel, switchCode, null, 1.5f));
-        row.add(new Key("⌫", DELETE, null, 1.5f));
+        return framed(new Key(switchLabel, switchCode, null, 1.5f), row, new Key("⌫", DELETE, null, 1.5f));
+    }
+
+    /** A row of the keypad: the digits beside the symbols, on the chosen side. */
+    private static List<Key> keypad(boolean left, String symbols, String[] symbolAlts, String digits,
+            String[] digitAlts) {
+        List<Key> first = left ? chars(digits, digitAlts) : chars(symbols, symbolAlts);
+        first.addAll(left ? chars(symbols, symbolAlts) : chars(digits, digitAlts));
+        return first;
+    }
+
+    private static List<Key> framed(Key first, List<Key> row, Key last) {
+        row.add(0, first);
+        row.add(last);
         return row;
     }
 
-    /** Nothing but comma and full stop beside the space bar: a miss there costs a whole word. */
-    private static List<Key> bottom(String switchLabel, int switchCode) {
+    /**
+     * Nothing but comma and full stop beside the space bar: a miss there costs a whole word. Beside a
+     * keypad, its 0 under the 8.
+     */
+    private static List<Key> bottom(String switchLabel, int switchCode, int numbers) {
         List<Key> row = new ArrayList<>();
+        Key zero = new Key("0", '0', "°", 1f);
         row.add(new Key(switchLabel, switchCode, null, 1.5f));
         row.add(new Key(",", ',', "';:", 1f));
-        row.add(new Key(" ", ' ', null, 5f));
+        if (numbers == NUMBERS_LEFT) row.add(zero);
+        row.add(new Key(" ", ' ', null, numbers == NUMBERS_ROW ? 5f : 4f));
+        if (numbers == NUMBERS_RIGHT) row.add(zero);
         row.add(new Key(".", '.', "?!…", 1f));
         row.add(new Key("↵", ENTER, null, 1.5f));
         return row;

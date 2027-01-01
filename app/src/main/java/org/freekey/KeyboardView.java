@@ -72,7 +72,7 @@ final class KeyboardView extends View {
         if (newPage != page) cancelPresses();
         page = newPage;
         prefs = p;
-        rows = Key.page(page);
+        rows = Key.page(page, p.numberRow, p.numbers);
         keys.clear();
         for (List<Key> r : rows) keys.addAll(r);
         layoutKeys();

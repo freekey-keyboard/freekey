@@ -16,7 +16,7 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 ## Features
 
 - **Gestures**: slide on space to move the cursor, hold backspace to delete whole words.
-- **Themes**: light, dark and your accent colour.
+- **Themes**: colours, number row.
 
 ## Privacy
 

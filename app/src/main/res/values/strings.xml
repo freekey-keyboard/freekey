@@ -17,6 +17,8 @@
     <string name="theme">Theme</string>
     <string name="accent">Accent colour</string>
     <string name="keys">Keys</string>
+    <string name="number_row">Number row</string>
+    <string name="numbers">Numbers on the ?123 page</string>
     <string name="alt_hints">Show the long-press symbols on the keys</string>
     <string name="large_text">Large key text</string>
     <string name="popup">Show the character when a key is touched</string>
@@ -63,6 +65,12 @@
         <item>Coral</item>
         <item>Pink</item>
         <item>Other…</item>
+    </string-array>
+
+    <string-array name="numbers">
+        <item>In a row</item>
+        <item>Keypad on the right</item>
+        <item>Keypad on the left</item>
     </string-array>
 
     <string-array name="long_press">

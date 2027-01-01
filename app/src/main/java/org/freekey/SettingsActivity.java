@@ -160,6 +160,9 @@ public final class SettingsActivity extends MenuActivity {
 
         kit.label(box, R.string.keys);
         c = kit.card(box);
+        flag(c, Prefs.NUMBER_ROW, R.string.number_row, 0, prefs.numberRow);
+        kit.heading(c, R.string.numbers);
+        kit.tiles(c, names(R.array.numbers), 3, prefs.numbers, null, i -> choose(Prefs.NUMBERS, String.valueOf(i)));
         flag(c, Prefs.ALT_HINTS, R.string.alt_hints, 0, prefs.altHints);
         flag(c, Prefs.LARGE_TEXT, R.string.large_text, 0, prefs.largeText);
         flag(c, Prefs.POPUP, R.string.popup, 0, prefs.popup);

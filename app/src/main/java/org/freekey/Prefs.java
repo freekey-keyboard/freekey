@@ -8,8 +8,8 @@ import android.graphics.Color;
 /** Immutable snapshot of the settings, and the only place that knows their defaults. */
 final class Prefs {
     /** The names under which the settings are stored on phones: they can never change. */
-    static final String THEME = "theme", ACCENT = "accent", LONG_PRESS = "long_press",
-            ALT_HINTS = "alt_hints", LARGE_TEXT = "large_text", POPUP = "popup",
+    static final String THEME = "theme", ACCENT = "accent", LONG_PRESS = "long_press", NUMBER_ROW = "number_row",
+            NUMBERS = "numbers", ALT_HINTS = "alt_hints", LARGE_TEXT = "large_text", POPUP = "popup",
             AUTOCAPS = "autocaps",
             // the released betas gave it this name
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
@@ -21,9 +21,9 @@ final class Prefs {
     static final int DEFAULT_ACCENT = 0xFF4F8EF7;
 
     final int background, key, special, text, accent, onAccent;
-    final boolean altHints, largeText, popup, autocaps, quickPeriod, spaceAfterPunctuation,
+    final boolean numberRow, altHints, largeText, popup, autocaps, quickPeriod, spaceAfterPunctuation,
             cursor, vibrate, sound;
-    final int longPress;
+    final int longPress, numbers; // numbers: a Key.NUMBERS_ constant
     final String chosenTheme, theme; // theme: chosenTheme with AUTO resolved
 
     Prefs(Context c) {
@@ -37,6 +37,9 @@ final class Prefs {
         accent = a == null ? DEFAULT_ACCENT : a;
         onAccent = Color.luminance(accent) > 0.3 ? Look.INK : Look.WHITE; // white keeps at least 3:1 (large text)
         longPress = Integer.parseInt(s.getString(LONG_PRESS, "350"));
+        numberRow = s.getBoolean(NUMBER_ROW, false);
+        // how the first beta versions stored it
+        numbers = Integer.parseInt(s.getString(NUMBERS, s.getBoolean("numbers_on_the_right", true) ? "1" : "0"));
         altHints = s.getBoolean(ALT_HINTS, true);
         largeText = s.getBoolean(LARGE_TEXT, false);
         popup = s.getBoolean(POPUP, true);

@@ -16,6 +16,8 @@
     <string name="theme">Tema</string>
     <string name="accent">Colore accento</string>
     <string name="keys">Tasti</string>
+    <string name="number_row">Riga dei numeri</string>
+    <string name="numbers">Numeri nella pagina ?123</string>
     <string name="alt_hints">Mostra sui tasti i simboli della pressione lunga</string>
     <string name="large_text">Testo tasti grande</string>
     <string name="popup">Anteprima carattere al tocco</string>
@@ -62,6 +64,12 @@
         <item>Corallo</item>
         <item>Rosa</item>
         <item>Altro…</item>
+    </string-array>
+
+    <string-array name="numbers">
+        <item>In riga</item>
+        <item>Tastierino a destra</item>
+        <item>Tastierino a sinistra</item>
     </string-array>
 
     <string-array name="long_press">
