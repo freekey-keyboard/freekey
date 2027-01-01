@@ -15,7 +15,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    def ks = new File(System.getProperty("user.home"), ".config/freekey/signing.properties") // the owner's key, outside every repo
+    def ks = new File(System.getProperty("user.home"), ".config/freekey/signing.properties") // the owner's key, outside every repo; FreeKey Dictation reads the same
     if (ks.exists()) signingConfigs {
         def p = new Properties()
         ks.withInputStream { p.load(it) }

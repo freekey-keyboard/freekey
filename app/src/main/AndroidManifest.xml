@@ -2,6 +2,9 @@
 <!-- Privacy by design: no permissions at all (so no INTERNET), no network code, no automatic backups of typing data. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Not a permission: lets the keyboard see whether FreeKey Dictation is installed. -->
+    <queries><package android:name="org.freekey.dictation.it" /></queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_transfer"

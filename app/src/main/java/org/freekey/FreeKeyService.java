@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /** The keyboard: turns keys into text and feeds the language model. */
-public final class FreeKeyService extends InputMethodService implements KeyboardView.Listener {
+public final class FreeKeyService extends InputMethodService implements KeyboardView.Listener, Voice.Listener {
     private static final String TAG = "FreeKey"; // never log typed text
     private static final Pattern ADDRESS = Pattern.compile("[./:@]");
     private static final int CAPITALS = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS
@@ -69,14 +69,17 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private static final ExecutorService THINKER = Executors.newSingleThreadExecutor();
 
     @SuppressLint("StaticFieldLeak") // only until it is destroyed
-    private static FreeKeyService running;
+    static FreeKeyService running;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TouchModel touch = new TouchModel();
     private Prefs prefs;
     private KeyboardView view;
     private final InlineChips chips = new InlineChips(this);
+    private boolean voiceReady;
     private boolean destroyed;
+    private Voice voice;
+    private String heard = ""; // the phrase being said, as last shown
     private EmojiView emojiView;
     private List<List<List<String>>> emoji = new ArrayList<>(); // see Emojis.parse; empty while loading
     private Map<String, Emojis.Names> emojiNames = new HashMap<>();
@@ -138,6 +141,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onCreate() {
         super.onCreate();
         prefs = new Prefs(this);
+        voice = new Voice(this, this);
         running = this;
         followTheFinger();
         loadModel();
@@ -168,6 +172,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         getSystemService(ClipboardManager.class).removePrimaryClipChangedListener(clipListener);
         running = null;
         destroyed = true;
+        voice.release();
         saveModel();
         if (lm != null) lm.thinkOn(THINKER, () -> {});
         super.onDestroy();
@@ -221,6 +226,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         // The start may arrive after what the app did next, or, once the system has killed the
         // keyboard, tell of long ago.
         boolean fresh = field != null && !again && (!restarting || field.reported == editor.initialSelStart);
+        dropVoice(); // the new field ends what was shown of a phrase: the next one would write it again
         Field old = field;
         field = new Field(getCurrentInputConnection(), editor, fresh);
         boolean goesOn = sameKind && field.continues(old);
@@ -232,7 +238,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         if (!restarting) view.cancelPresses();
         if (!sameKind || view.page != Key.PAGE_EMOJI || remember != remembered) // the open panel stays where it is
             showPage(sameKind ? view.page : numeric ? Key.PAGE_SYMBOLS : Key.PAGE_LETTERS);
-        view.setTools(false);
+        // two system calls: not at every key of the apps that restart
+        if (!restarting) voiceReady = Voice.installed(this) == Voice.READY;
+        view.setVoice(text && !password && voiceReady ? voice.state() : -1);
+        view.setTools(false); // after the microphone, which takes room from the chips
         labels();
         Window w = getWindow().getWindow();
         boolean light = prefs.theme.equals(Prefs.LIGHT);
@@ -278,6 +287,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onFinishInputView(boolean finishing) {
         super.onFinishInputView(finishing);
         chips.clear();
+        dropVoice();
         forget();
         if (emojiQuery != null) {
             emojiQuery = null;
@@ -306,18 +316,25 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         chips.arrange(!view.tools() && !view.resizing && view.page != Key.PAGE_EMOJI && emojiQuery == null);
     }
 
+    @Override public void onWindowHidden() {
+        super.onWindowHidden();
+        voice.release(); // not at every field: the model would load again each time
+    }
+
     @Override public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
         if (field == null) return;
         if (!field.moved(os, ns, ne)) {
             // the next letter starts again from the text; when the input restarts, onStartInputView() decides
-            if (word.length() > 0 && field.dropped(ns, ne, cs) && !field.gone()) {
+            if ((word.length() > 0 || !heard.isEmpty()) && field.dropped(ns, ne, cs) && !field.gone()) {
+                dropVoice();
                 forget();
                 refresh();
             }
             return;
         }
         // The user moved the cursor or the app changed the text (e.g. a chat cleared the field after sending).
+        dropVoice();
         forget();
         autoShift();
         refresh();
@@ -369,6 +386,11 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onKey(Key key, float x, float y) {
         if (field == null || emojiQuery != null && search(key)) return;
+        if (voice.state() != Voice.IDLE) {
+            if (key.code == Key.DELETE) { voice.cancel(); unsaid(); return; } // the phrase being said is not written
+            if (voice.state() == Voice.RECORDING) { voice.stop(); return; } // the key only ends the dictation
+            endVoice(); // still being written: the key is typed after what was shown
+        }
         if (key.code != Key.SHIFT) lastShift = 0;
         switch (key.code) {
             case Key.SHIFT:
@@ -397,6 +419,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onText(String text) {
         if (field == null) return;
+        endVoice();
         if (emojiQuery != null) {
             emojiQuery += text.toLowerCase(Locale.ROOT);
             refresh();
@@ -566,6 +589,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onSwipe(List<float[]> drawing) {
         if (field == null || lm == null || !predictive || emojiQuery != null) return;
+        endVoice();
         if (touchesText()) {
             boolean shifted = shift; // by the user: the space must not undo it
             if (word.length() > 0) commitWord(" ", true, null);
@@ -593,7 +617,11 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     /** True where a new word needs a space before. */
     private boolean touchesText() {
         String b = field.before(1);
-        if (b.equals(".") && (!plain || WEB.matcher(field.before(Field.KEEP)).find())) return false; // "www."
+        return touches(b) && (plain && !WEB.matcher(field.before(Field.KEEP)).find() || !b.equals(".")); // "www."
+    }
+
+    private static boolean touches(String text) {
+        String b = text.substring(Math.max(0, text.length() - 1));
         return !b.isEmpty() && !Character.isWhitespace(b.charAt(0)) && "([{«“‘\"'’/@#-–—_".indexOf(b.charAt(0)) < 0;
     }
 
@@ -712,6 +740,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         // cursor must be asked for.
         CharSequence side = direction < 0 ? field.before(1) : ic.getTextAfterCursor(1, 0);
         if (side != null && side.length() == 0 && info.inputType != InputType.TYPE_NULL) return;
+        endVoice();
         forget();
         sendDownUpKeyEvents(direction < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
         field.stepped(direction, side);
@@ -730,6 +759,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     }
 
     @Override public void onTool(int tool) {
+        if (tool != KeyboardView.TOOL_VOICE && field != null) endVoice();
         switch (tool) {
             case KeyboardView.TOOL_PASTE:
                 InputConnection ic = getCurrentInputConnection();
@@ -753,6 +783,16 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             case KeyboardView.TOOL_EMOJI:
                 showPage(Key.PAGE_EMOJI);
                 break;
+            case KeyboardView.TOOL_VOICE:
+                if (voice.state() == Voice.RECORDING) voice.stop();
+                else if (voice.state() == Voice.WRITING) return;
+                else if (Voice.installed(this) != Voice.READY) view.setVoice(-1); // removed while the keyboard was open
+                else if (!Voice.hearing(this)) Voice.ask(this, false);
+                else {
+                    forget();
+                    voice.start();
+                }
+                break;
             case KeyboardView.TOOL_THEME:
                 open(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.PAGE, SettingsActivity.LOOK));
                 break;
@@ -764,6 +804,70 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     private void open(Intent i) {
         startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+    }
+
+    // ---------------------------------------------------------------- dictation
+
+    @Override public void onVoiceState() {
+        if (view == null) return;
+        view.setVoice(voice.state());
+        refresh();
+    }
+
+    /** The phrase being said, so far: underlined in place of the one before, until it is written for good. */
+    @Override public void onVoicePart(String text) {
+        if (field == null || text.trim().isEmpty()) return;
+        heard = text;
+        autoSpaced = false;
+        field.compose(spoken(text));
+    }
+
+    /** A phrase written for good, in place of what was shown of it. Failed or unread, what was shown stays. */
+    @Override public void onVoiceText(String text) {
+        if (field == null) return;
+        if (text == null) Toast.makeText(this, R.string.voice_failed, Toast.LENGTH_SHORT).show();
+        String t = spoken(text == null || text.trim().isEmpty() ? heard : text);
+        heard = "";
+        if (t.isEmpty()) return; // nothing was shown
+        boolean spaced = spaceNeeded();
+        field.commit(spaced ? t + " " : t);
+        forget();
+        autoSpaced = spaced;
+        autoShift();
+    }
+
+    /** Takes away what was shown of a phrase that will not be written. */
+    private void unsaid() {
+        if (heard.isEmpty()) return; // composing nothing would delete the selected text
+        heard = "";
+        field.compose("");
+        field.finish();
+    }
+
+    /** The user has moved on while a phrase is shown: it stays as shown, and nothing more is written. */
+    private void endVoice() {
+        if (voice.state() == Voice.IDLE) return;
+        voice.cancel();
+        onVoiceText(heard);
+    }
+
+    /** The field has gone or the app has finished the shown phrase itself: nothing more is written. */
+    private void dropVoice() {
+        voice.cancel();
+        heard = "";
+    }
+
+    /** Written like a suggestion: spaced from the text before, lowercase where no sentence starts. */
+    private String spoken(String text) {
+        String t = text.trim(), before = field.beforeWord();
+        if (t.isEmpty()) return "";
+        // known limit: a name said first mid-sentence loses its capital; the language model's
+        // casing could tell names apart.
+        if (caps && !capsLock && !sentenceStart(touches(before) ? before + " " : before) && t.length() > 1
+                && Character.isUpperCase(t.charAt(0))
+                && !Character.isUpperCase(t.charAt(1)))
+            t = t.substring(0, 1).toLowerCase(Locale.getDefault()) + t.substring(1);
+        return (touches(before) ? " " : "") + t;
     }
 
     // ---------------------------------------------------------------- clipboard history
@@ -836,6 +940,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     // ---------------------------------------------------------------- suggestions
 
     @Override public void onSuggestion(int index, boolean longPress) {
+        if (voice.state() != Voice.IDLE) { voice.stop(); return; } // the strip only says what is going on
         String s = strip[index];
         if (field == null || lm == null || s.isEmpty()) return;
         if (longPress && asked == null) {
@@ -974,6 +1079,12 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         strip = new String[]{"", "", ""};
         int[] order = {1, 0, 2}; // the best in the middle: it is what the space bar will insert
         for (int i = 0; prefs.suggestions && i < Math.min(3, best.size()); i++) strip[order[i]] = best.get(i);
+        if (voice.state() != Voice.IDLE) {
+            strip = new String[]{"",
+                    getString(voice.state() == Voice.RECORDING ? R.string.voice_listening : R.string.voice_writing),
+                    ""};
+            next = null;
+        }
         view.swipe = predictive && lm != null && prefs.swipe;
         view.setStrip(strip, next);
     }

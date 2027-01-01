@@ -26,6 +26,11 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 - **Themes**: colours, size, number row.
 - **Backup**: settings and dictionary in a password protected file.
 
+## Dictation
+
+Install [FreeKey Dictation](https://github.com/freekey-keyboard/freekey-dictation) and press the microphone above the keys:
+you speak, it writes, without Internet. Now available for Italian.
+
 ## Privacy
 
 No permissions, no Internet. Nothing is learned in password fields or incognito.

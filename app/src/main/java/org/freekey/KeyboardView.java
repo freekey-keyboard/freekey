@@ -38,7 +38,8 @@ final class KeyboardView extends View {
         void onToolsShown();
     }
 
-    static final int TOOL_PASTE = 0, TOOL_CLIPS = 1, TOOL_RESIZE = 2, TOOL_THEME = 3, TOOL_SETTINGS = 4, TOOL_EMOJI = 5;
+    static final int TOOL_PASTE = 0, TOOL_CLIPS = 1, TOOL_RESIZE = 2, TOOL_THEME = 3, TOOL_SETTINGS = 4,
+            TOOL_EMOJI = 5, TOOL_VOICE = 6;
     private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_clips, R.drawable.ic_resize,
             R.drawable.ic_look, R.drawable.ic_settings};
     // ms; the other keys wait as long as the settings say
@@ -72,6 +73,7 @@ final class KeyboardView extends View {
     final List<Key> keys = new ArrayList<>();
     String[] strip = {"", "", ""};
     private boolean tools; // the strip shows the toolbar instead of the suggestions
+    private int voice = -1; // the microphone button: -1 none, else a Voice state
     private Map<Character, Double> next;
     boolean swipe;        // words can be drawn: set by the service
     private boolean shift, capsLock;
@@ -89,7 +91,7 @@ final class KeyboardView extends View {
 
     private final ArrayList<Press> presses = new ArrayList<>();
     // Where a finger can land on the strip: on a cell, counted from 0, or on one of the square buttons beside them
-    private static final int TOOLS_BUTTON = -1, EMOJI_BUTTON = -2;
+    private static final int TOOLS_BUTTON = -1, EMOJI_BUTTON = -2, VOICE_BUTTON = -3;
     private int stripPointer = -1, stripCell;
     private final Runnable stripHeld = this::holdSuggestion;
 
@@ -121,6 +123,7 @@ final class KeyboardView extends View {
     void setStrip(String[] s, Map<Character, Double> nextLetters) { strip = s; next = nextLetters; invalidate(); }
     void setTools(boolean on) { tools = on; listener.onToolsShown(); invalidate(); }
     boolean tools() { return tools; }
+    void setVoice(int state) { voice = state; invalidate(); }
     void setShift(boolean s, boolean caps) { shift = s; capsLock = caps; invalidate(); }
     void setEnterLabel(String l) { enterLabel = l; invalidate(); }
 
@@ -327,8 +330,8 @@ final class KeyboardView extends View {
     /** Where the words are, or the tools' cells: after the square button that opens the toolbar. */
     float wordsLeft() { return boxLeft() + stripH; }
 
-    /** Without the square buttons: the toolbar's and the emoji. */
-    float wordsWidth() { return boxWidth() - 2 * stripH; }
+    /** Without the square buttons: the toolbar's, the emoji and, if FreeKey Dictation is there, the microphone. */
+    float wordsWidth() { return boxWidth() - (voice >= 0 ? 3 : 2) * stripH; }
 
     private int cellCount() { return tools ? toolNames.length : strip.length; }
     private float cellW() { return (tools ? boxWidth() - stripH : wordsWidth()) / cellCount(); }
@@ -336,7 +339,9 @@ final class KeyboardView extends View {
     /** The cell under x, or one of the buttons. */
     private int cell(float x) {
         if (x < wordsLeft()) return TOOLS_BUTTON;
-        if (!tools && boxRight() - x < stripH) return EMOJI_BUTTON;
+        float right = boxRight() - x;
+        if (!tools && right < stripH) return EMOJI_BUTTON;
+        if (!tools && voice >= 0 && right < 2 * stripH) return VOICE_BUTTON;
         return Math.min(cellCount() - 1, (int) ((x - wordsLeft()) / cellW()));
     }
 
@@ -366,7 +371,7 @@ final class KeyboardView extends View {
             listener.onTool(stripCell);
         } else if (stripCell < 0) {
             emitHeld();
-            listener.onTool(TOOL_EMOJI);
+            listener.onTool(stripCell == EMOJI_BUTTON ? TOOL_EMOJI : TOOL_VOICE);
         } else {
             listener.onSuggestion(stripCell, false);
         }
@@ -600,7 +605,11 @@ final class KeyboardView extends View {
             }
         }
         paint.setTypeface(Typeface.DEFAULT);
-        if (!tools) icon(c, R.drawable.ic_emoji, boxRight() - middle, middle, button);
+        if (tools) return;
+        icon(c, R.drawable.ic_emoji, boxRight() - middle, middle, button);
+        if (voice >= 0)
+            icon(c, R.drawable.ic_mic, boxRight() - stripH - middle, middle,
+                    voice == Voice.IDLE ? button : prefs.accent);
     }
 
     private float bigText() { return keyH * (prefs.largeText ? 0.48f : 0.40f); }

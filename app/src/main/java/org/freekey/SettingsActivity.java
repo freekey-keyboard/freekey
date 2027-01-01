@@ -38,6 +38,7 @@ import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,7 +51,7 @@ import java.util.Map;
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
     static final String PAGE = "page";
-    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5, WORDS = 6, BACKUP = 7;
+    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5, WORDS = 6, VOICE = 7, BACKUP = 8;
     private static final int EXPORT = UNLOCK + 1, IMPORT = UNLOCK + 2;
 
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
@@ -127,6 +128,11 @@ public final class SettingsActivity extends MenuActivity {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && page == HOME && activation != activation()) build();
+        // Back from FreeKey Dictation's question for the microphone, or from removing it.
+        if (focused && page == VOICE) {
+            if (Voice.installed(this) != Voice.READY) page = HOME;
+            build();
+        }
     }
 
     @SuppressWarnings("deprecation") // the replacement needs Android 13
@@ -168,6 +174,7 @@ public final class SettingsActivity extends MenuActivity {
             case DATA:   data(); break;
             case BACKUP: backup(); break;
             case SIZE:   size(root); break;
+            case VOICE:  if (Voice.installed(this) == Voice.READY) voicePage(); break; // any app can ask for this page
             case WORDS:
                 if (unlocked) words(root);
                 else message(R.string.words_locked, getString(R.string.locked_help), R.string.unlock, this::askUnlock);
@@ -238,6 +245,9 @@ public final class SettingsActivity extends MenuActivity {
                 getString(R.string.types_summary, yes(prefs.suggestions), yes(prefs.autocorrect)));
         link(c, R.drawable.ic_hitbox, HITBOX, names(R.array.hitbox)[hitboxIndex()]);
 
+        kit.label(box, R.string.dictation);
+        voice(kit.card(box));
+
         kit.label(box, R.string.your_data);
         c = kit.card(box);
         link(c, R.drawable.ic_privacy, DATA,
@@ -250,6 +260,68 @@ public final class SettingsActivity extends MenuActivity {
                 () -> startActivity(new Intent(this, ClipsActivity.class)));
         kit.row(c, R.drawable.ic_info, getString(R.string.app_name) + " " + version() + " · GPL-3.0",
                 getString(R.string.about), kit.look.text, null);
+    }
+
+    /** FreeKey Dictation: to download, to set up, to remove. Its page asks for the microphone and shows its credits. */
+    private void voice(LinearLayout c) {
+        int state = Voice.installed(this);
+        if (state == Voice.MISSING) {
+            kit.link(c, R.drawable.ic_mic, getString(R.string.voice_name), getString(R.string.voice_get), () -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Voice.DOWNLOAD))); }
+                catch (ActivityNotFoundException ignored) { } // no browser
+            });
+            return;
+        }
+        if (state == Voice.READY) {
+            kit.link(c, R.drawable.ic_mic, getString(R.string.voice_name),
+                    getString(Voice.hearing(this) ? R.string.voice_ready : R.string.voice_allow), () -> open(VOICE));
+            return;
+        }
+        kit.row(c, R.drawable.ic_mic, getString(R.string.voice_name), getString(R.string.voice_foreign), kit.look.bad,
+                null);
+        // An app signed by another key is not asked to remove itself: the system's page for it does.
+        kit.row(c, R.drawable.ic_trash, getString(R.string.voice_uninstall), null, kit.look.bad,
+                () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + Voice.PACKAGE))));
+    }
+
+    /** FreeKey Dictation draws nothing: its microphone, its licences and its removal are here. */
+    private void voicePage() {
+        boolean hearing = Voice.hearing(this);
+        LinearLayout c = kit.card(box);
+        kit.row(c, R.drawable.ic_mic, getString(R.string.voice_name),
+                getString(hearing ? R.string.voice_ready : R.string.voice_allow),
+                kit.look.text, hearing ? null : () -> Voice.ask(this, false));
+        kit.row(c, R.drawable.ic_trash, getString(R.string.voice_uninstall), null, kit.look.bad,
+                () -> Voice.ask(this, true));
+        kit.label(box, R.string.licences);
+        c = kit.card(box);
+        kit.note(c, R.string.voice_licences);
+        // Names and texts come from FreeKey Dictation, which ships them: the keyboard holds none.
+        for (String line : voiceAsset("credits.txt").split("\n")) {
+            String[] part = line.split("\t");
+            if (part.length == 2) kit.link(c, 0, part[0], null, () -> licence(part[0], voiceAsset(part[1] + ".txt")));
+        }
+    }
+
+    private void licence(String name, String text) {
+        Dialog d = dialog(R.string.licences);
+        LinearLayout sheet = d.findViewById(android.R.id.custom);
+        kit.text(sheet, name, 16, kit.look.text, true);
+        ScrollView scroll = new ScrollView(this);
+        kit.text(kit.flow(scroll, true, 8, 0, 8, 0), text, 12, kit.look.sub, false);
+        // less on a turned screen
+        sheet.addView(scroll,
+                new LinearLayout.LayoutParams(MATCH_PARENT, getResources().getDisplayMetrics().heightPixels / 2, 1));
+        d.show();
+    }
+
+    private String voiceAsset(String name) {
+        try (InputStream in = createPackageContext(Voice.PACKAGE, 0).getAssets().open("licenses/" + name)) {
+            return new String(read(in), StandardCharsets.UTF_8);
+        } catch (IOException | PackageManager.NameNotFoundException e) {
+            return ""; // removed meanwhile
+        }
     }
 
     private void activationSteps(boolean enabled) {

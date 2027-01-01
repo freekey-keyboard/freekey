@@ -20,6 +20,18 @@
     <string name="clips_off">History off</string>
     <string name="try_keyboard">Try the keyboard</string>
     <string name="close">Close</string>
+    <string name="dictation">Dictation</string>
+    <string name="voice_name">FreeKey Dictation – Italian</string>
+    <string name="voice_get">Get it to dictate. It asks for the microphone, not FreeKey</string>
+    <string name="voice_foreign">This copy is not signed by FreeKey: install the one from the official page</string>
+    <string name="voice_allow">Tap to allow the microphone</string>
+    <string name="voice_ready">Tap the microphone above the keys to speak. The audio never leaves the phone</string>
+    <string name="voice_uninstall">Uninstall FreeKey Dictation – Italian</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_writing">Writing…</string>
+    <string name="voice_failed">Dictation did not work</string>
+    <string name="licences">Licences</string>
+    <string name="voice_licences">FreeKey Dictation uses these components. Tap one to read its licence</string>
     <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice. Swipe data: FUTO. Emoji list and names: Unicode.</string>
     <string name="yes">yes</string>
     <string name="no">no</string>
@@ -153,6 +165,7 @@
         <item>Language and privacy</item>
         <item>Size and position</item>
         <item>Personal dictionary</item>
+        <item>Dictation</item>
         <item>Backup</item>
     </string-array>
 

@@ -235,6 +235,32 @@ public class KeyboardTest extends KeyboardHarness {
         }
     }
 
+    // ------------------------------------------------------------ dictation
+
+    @Test public void aDictatedPhraseIsShownThenWrittenAsASentenceGoesOn() throws Exception {
+        openText();
+        type("so ");
+        instr.runOnMainSync(() -> FreeKeyService.running.onVoicePart("The house"));
+        expect("So the house");
+        instr.runOnMainSync(() -> FreeKeyService.running.onVoiceText("The house is red."));
+        expect("So the house is red. ");
+        type("yes");
+        expect("So the house is red. Yes");
+    }
+
+    @Test public void aDictationThatHearsNothingLeavesTheSelectedText() throws Exception {
+        openText();
+        put("hello");
+        instr.runOnMainSync(() -> {
+            activity.field.selectAll();
+            FreeKeyService.running.onVoicePart(" ");
+            FreeKeyService.running.onVoiceText("");
+            FreeKeyService.running.onVoiceText(null);
+        });
+        instr.waitForIdleSync();
+        expect("hello");
+    }
+
     // ------------------------------------------------------------ suggestions
 
     @Test public void suggestionThenCommaFixesSpacing() throws Exception {

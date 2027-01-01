@@ -19,6 +19,18 @@
     <string name="clips_off">Cronologia disattivata</string>
     <string name="try_keyboard">Prova la tastiera</string>
     <string name="close">Chiudi</string>
+    <string name="dictation">Dettatura</string>
+    <string name="voice_name">FreeKey Dettatura – Italiano</string>
+    <string name="voice_get">Scaricala per dettare. Il permesso del microfono lo chiede lei, non FreeKey</string>
+    <string name="voice_foreign">Questa copia non è firmata da FreeKey: installa quella della pagina ufficiale</string>
+    <string name="voice_allow">Tocca per consentire il microfono</string>
+    <string name="voice_ready">Tocca il microfono sopra i tasti per parlare. L’audio non lascia il telefono</string>
+    <string name="voice_uninstall">Disinstalla FreeKey Dettatura – Italiano</string>
+    <string name="voice_listening">Ti ascolto…</string>
+    <string name="voice_writing">Scrivo…</string>
+    <string name="voice_failed">La dettatura non è riuscita</string>
+    <string name="licences">Licenze</string>
+    <string name="voice_licences">FreeKey Dettatura usa questi componenti. Toccane uno per leggerne la licenza</string>
     <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice. Dati degli swipe: FUTO. Lista e nomi delle emoji: Unicode.</string>
     <string name="yes">sì</string>
     <string name="no">no</string>
@@ -154,6 +166,7 @@
         <item>Lingua e privacy</item>
         <item>Dimensioni e posizione</item>
         <item>Dizionario personale</item>
+        <item>Dettatura</item>
         <item>Backup</item>
     </string-array>
 
