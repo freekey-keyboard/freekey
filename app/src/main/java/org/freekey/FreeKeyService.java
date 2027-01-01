@@ -22,6 +22,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /** The keyboard: turns keys into text and feeds the language model. */
@@ -205,10 +206,12 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         Prefs wanted = prefs;
         UserData.DISK.execute(() -> {
             LanguageModel m = UserData.learned(this, wanted);
+            String user = UserData.read(this);
             main.post(() -> {
                 // superseded
                 if (destroyed || wanted.clearStamp != prefs.clearStamp || !wanted.langs.equals(prefs.langs)) return;
                 lm = m;
+                touch.load(user);
                 if (view != null) refresh();
             });
         });
@@ -217,7 +220,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private void saveModel() {
         // After "clear typing data" the in-memory copy is stale: never write it back.
         if (lm == null || !lm.isDirty() || Prefs.clearStamp(this) != prefs.clearStamp) return;
-        String data = lm.snapshot();
+        String data = lm.snapshot() + touch.snapshot();
         long stamp = prefs.clearStamp;
         LanguageModel m = lm;
         UserData.DISK.execute(() -> UserData.write(this, stamp, data, m));
@@ -519,7 +522,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             asked = s;
             strip = new String[]{getString(R.string.cancel), getString(R.string.forget_ask, s),
                     getString(R.string.delete)};
-            view.setStrip(strip);
+            view.setStrip(strip, null);
             // the question takes the strip's place: easy to miss
             if (prefs.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             return;
@@ -587,6 +590,8 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 lm.unlearn(prev, last.out);
                 if (!last.out.equals(last.typed) && Text.lower(out).startsWith(Text.lower(last.typed) + " "))
                     lm.wrote(last.typed, last.typed, ownCase); // right as it was typed: no slip to remember
+            } else {
+                touch.learn(out, touches);
             }
             // a correction shown but not applied has been judged by nobody
             if (mayCorrect || correction == null) lm.wrote(typed, out, ownCase);
@@ -602,9 +607,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         dropWord();
     }
 
-    /** Recomputes the strip and the pending correction. */
+    /** Recomputes the strip, the pending correction and the next-letter odds behind the hitboxes. */
     private void refresh() {
         List<String> best = new ArrayList<>();
+        Map<Character, Double> next = null;
         correction = null;
         joins = false;
         asked = null;
@@ -626,11 +632,12 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 if (!word.toString().equals(correction)) best.add(word.toString()); // "I" is the correction of "I"
                 for (String w : r.ranked) if (correction == null || !w.equals(r.autocorrect)) best.add(matchCase(w));
             }
+            next = lm.nextChar(prev, word.toString());
         }
         strip = new String[]{"", "", ""};
         int[] order = {1, 0, 2}; // the best in the middle: it is what the space bar will insert
         for (int i = 0; prefs.suggestions && i < Math.min(3, best.size()); i++) strip[order[i]] = best.get(i);
-        view.setStrip(strip);
+        view.setStrip(strip, next);
     }
 
     /** Whether the letters being typed are no word, but a part of something longer. */

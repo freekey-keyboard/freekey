@@ -68,11 +68,15 @@ public class SettingsTest {
         click(page(SettingsActivity.TYPING));
         click(name(R.array.long_press, 2));
         back();
+        click(page(SettingsActivity.HITBOX));
+        click(name(R.array.hitbox, 4));
+        back();
         click(page(SettingsActivity.DATA));
         click(name(R.array.languages, 2));
         Prefs p = new Prefs(app);
         assertEquals(0xFFE8685F, p.accent);
         assertEquals(500, p.longPress);
+        assertEquals(1.3f, p.hitbox, 0.001f);
         assertEquals("it,en", p.langs);
     }
 

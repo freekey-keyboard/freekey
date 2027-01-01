@@ -17,6 +17,7 @@ import android.view.WindowInsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Draws the suggestion strip and the keys, and turns touches into keys. */
 @SuppressLint("ViewConstructor")
@@ -63,6 +64,7 @@ final class KeyboardView extends View {
     final List<Key> keys = new ArrayList<>();
     String[] strip = {"", "", ""};
     private boolean tools; // the strip shows the toolbar instead of the suggestions
+    private Map<Character, Double> next;
     private boolean shift, capsLock;
     private String enterLabel = "↵";
     private float keyH;
@@ -99,7 +101,7 @@ final class KeyboardView extends View {
         invalidate();
     }
 
-    void setStrip(String[] s) { strip = s; invalidate(); }
+    void setStrip(String[] s, Map<Character, Double> nextLetters) { strip = s; next = nextLetters; invalidate(); }
     void setTools(boolean on) { tools = on; invalidate(); }
     void setShift(boolean s, boolean caps) { shift = s; capsLock = caps; invalidate(); }
     void setEnterLabel(String l) { enterLabel = l; invalidate(); }
@@ -290,11 +292,11 @@ final class KeyboardView extends View {
         else if (!p.cursor) emit(p);
     }
 
-    /** Sends the key, once. */
+    /** Decides the key (predictive hitbox) and sends it, once. */
     private void emit(Press p) {
         if (p.done) return;
         finish(p);
-        listener.onKey(p.key, p.x, p.y);
+        listener.onKey(touchModel.pick(keys, p.key, p.x, p.y, next, prefs.hitbox), p.x, p.y);
     }
 
     /** The key has been typed, or never will be. */
@@ -380,6 +382,11 @@ final class KeyboardView extends View {
         boolean shiftOn = k.code == Key.SHIFT && (shift || capsLock);
         int color = shiftOn ? prefs.accent : k.code < 0 ? prefs.special : prefs.key;
         roundRect(c, k.x, k.y, k.w, k.h, isDown(k) ? Look.mix(color, prefs.text, 0.25f) : color);
+        if (prefs.showHitbox && k.isLetter() && next != null) {
+            Double p = next.get(Text.fold((char) k.code));
+            if (p != null)
+                roundRect(c, k.x, k.y, k.w, k.h, Look.alpha(prefs.accent, (int) (220 * Math.sqrt(Math.min(1, p)))));
+        }
         float small = keyH * 0.26f;
         if (k.code == ' ') {
             text(c, getResources().getString(R.string.app_name), k.cx(), k.cy(), Look.alpha(prefs.text, 110), small);

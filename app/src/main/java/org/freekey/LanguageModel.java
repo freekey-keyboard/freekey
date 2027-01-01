@@ -604,6 +604,57 @@ final class LanguageModel {
 
     // ---------------------------------------------------------------- prediction
 
+    /**
+     * Probability of each (accent-folded) next letter after {@code prefix}; ' ' stands for "the word ends here".
+     * Null when no word starts like this.
+     */
+    Map<Character, Double> nextChar(String[] prev, String prefix) {
+        Context c = context(prev);
+        String p = BaseModel.key(prefix);
+        double[] mass = new double[128];
+        for (int i = 0; i < bases.size(); i++) next(bases.get(i), uses.get(i), 0, p, 0, c.unigram[i], c.use, mass);
+        for (Map.Entry<String, Double> e : c.byChance) {
+            char x = after(e.getKey(), p);
+            if (x < 128) mass[x] += e.getValue() - c.often(e.getKey());
+        }
+        for (String w : strangers) {
+            char x = after(w, p);
+            if (x < 128) mass[x] += c.often(w);
+        }
+        double sum = 0;
+        for (double m : mass) sum += m;
+        if (sum <= 0) return null;
+        HashMap<Character, Double> out = new HashMap<>();
+        for (char x = 0; x < 128; x++) if (mass[x] > 0) out.put(x, mass[x] / sum);
+        return out;
+    }
+
+    /** The letter of a word after this beginning, ' ' at its end; beyond ASCII if the word begins otherwise. */
+    private static char after(String w, String prefix) {
+        String k = BaseModel.key(w);
+        if (!startsWith(k, prefix)) return Character.MAX_VALUE;
+        return k.length() == prefix.length() ? ' ' : Text.fold(k.charAt(prefix.length()));
+    }
+
+    private static void next(BaseModel b, int[] uses, int node, String p, int depth, double scale, double use,
+            double[] mass) {
+        if (depth == p.length()) {
+            int longer = 0;
+            if (b.word[node] != BaseModel.NONE) mass[' '] += scale * b.freq[b.word[node]];
+            for (int x = b.child[node]; x != 0; x = b.sibling[x]) {
+                char f = Text.fold(b.letter[x]);
+                if (f < 128) mass[f] += scale * b.sum[x] + use * uses[x];
+                longer += uses[x];
+            }
+            // the root's count is never kept: no word ends there
+            if (node != 0) mass[' '] += use * (uses[node] - longer);
+            return;
+        }
+        char f = Text.fold(p.charAt(depth));
+        for (int x = b.child[node]; x != 0; x = b.sibling[x])
+            if (Text.fold(b.letter[x]) == f) next(b, uses, x, p, depth + 1, scale, use, mass);
+    }
+
     private static boolean sameLetters(String a, String b) { return a.length() == b.length() && startsWith(a, b); }
 
     private static boolean startsWith(String k, String p) {

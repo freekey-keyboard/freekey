@@ -31,7 +31,7 @@ import java.util.Locale;
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
     static final String PAGE = "page";
-    static final int HOME = 0, LOOK = 1, TYPING = 2, DATA = 3;
+    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4;
 
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
 
@@ -40,6 +40,7 @@ public final class SettingsActivity extends MenuActivity {
     private static final int[] ACCENTS =
             {Prefs.DEFAULT_ACCENT, 0xFF9B80F2, 0xFF2A9D8F, 0xFF4F9E4A, 0xFFC28A1E, 0xFFE8685F, 0xFFD868A6};
     private static final String[] LONG_PRESS = {"250", "350", "500"};
+    private static final String[] HITBOXES = {"0", "40", "70", "100", "130"};
     private static final String[] LANGS = {"it", "en", "it,en"};
 
     private int page;
@@ -88,6 +89,7 @@ public final class SettingsActivity extends MenuActivity {
         switch (page) {
             case LOOK:   look(); break;
             case TYPING: typing(); break;
+            case HITBOX: hitbox(); break;
             case DATA:   data(); break;
             default:     home();
         }
@@ -107,11 +109,13 @@ public final class SettingsActivity extends MenuActivity {
                 names(R.array.themes)[index(THEMES, prefs.chosenTheme)], color));
 
         kit.label(box, R.string.types);
-        link(kit.card(box), R.drawable.ic_typing, TYPING,
+        LinearLayout c = kit.card(box);
+        link(c, R.drawable.ic_typing, TYPING,
                 getString(R.string.types_summary, yes(prefs.suggestions), yes(prefs.autocorrect)));
+        link(c, R.drawable.ic_hitbox, HITBOX, names(R.array.hitbox)[hitboxIndex()]);
 
         kit.label(box, R.string.your_data);
-        LinearLayout c = kit.card(box);
+        c = kit.card(box);
         link(c, R.drawable.ic_privacy, DATA,
                 getString(R.string.data_summary, names(R.array.languages)[index(LANGS, prefs.langs)],
                         yes(prefs.learn)));
@@ -196,6 +200,15 @@ public final class SettingsActivity extends MenuActivity {
         flag(c, Prefs.SOUND, R.string.sound, 0, prefs.sound);
     }
 
+    private void hitbox() {
+        kit.label(box, R.string.strength);
+        LinearLayout c = kit.card(box);
+        kit.note(c, R.string.hitbox_help);
+        kit.radios(c, names(R.array.hitbox), hitboxIndex(), i -> choose(Prefs.HITBOX, HITBOXES[i]));
+        kit.label(box, R.string.check);
+        flag(kit.card(box), Prefs.SHOW_HITBOX, R.string.show_hitbox, R.string.show_hitbox_help, prefs.showHitbox);
+    }
+
     private void data() {
         kit.label(box, R.string.dictionary);
         kit.radios(kit.card(box), names(R.array.languages), index(LANGS, prefs.langs),
@@ -235,7 +248,7 @@ public final class SettingsActivity extends MenuActivity {
 
     private void refreshPreview() {
         preview.setPage(Key.PAGE_LETTERS, prefs);
-        preview.setStrip(names(R.array.preview_words));
+        preview.setStrip(names(R.array.preview_words), null);
     }
 
     private void askAccent() {
@@ -284,6 +297,8 @@ public final class SettingsActivity extends MenuActivity {
 
     private static int index(String[] values, String v) { return Math.max(0, Arrays.asList(values).indexOf(v)); }
 
+    private static int percent(float v) { return Math.round(v * 100); }
+
     private String version() {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
@@ -295,6 +310,8 @@ public final class SettingsActivity extends MenuActivity {
     private String yes(boolean b) { return getString(b ? R.string.yes : R.string.no); }
 
     private static String hex(int color) { return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF); }
+
+    private int hitboxIndex() { return index(HITBOXES, String.valueOf(percent(prefs.hitbox))); }
 
     /** Position of the current accent in ACCENTS, or ACCENTS.length for a custom colour. */
     private int accentIndex() {

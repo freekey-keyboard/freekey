@@ -30,7 +30,7 @@ final class BaseModel {
     // Trie. Node 0 is the root; a node's children are linked through sibling, most promising first.
     final char[] letter;
     final int[] child, sibling, word;
-    final float[] best;    // highest frequency of the words from this node down
+    final float[] best, sum;    // highest and total frequency of the words from this node down
 
     BaseModel(InputStream raw) throws IOException {
         DataInputStream in = new DataInputStream(new BufferedInputStream(raw, 1 << 16));
@@ -72,6 +72,7 @@ final class BaseModel {
         sibling = new int[size];
         word = new int[size];
         best = new float[size];
+        sum = new float[size];
         Arrays.fill(word, NONE);
         int[] parent = new int[size], path = new int[64]; // path: the nodes of the word before; no key is that long
         int nodes = 1;
@@ -88,7 +89,7 @@ final class BaseModel {
                 parent[x] = path[d];
                 // When a leaf repeats a key, longer words keep growing from the first node.
                 if (!k.equals(previous)) path[d + 1] = x;
-                if (d == k.length() - 1) { word[x] = w; best[x] = freq[w]; }
+                if (d == k.length() - 1) { word[x] = w; best[x] = sum[x] = freq[w]; }
             }
             previous = k;
         }
@@ -103,6 +104,7 @@ final class BaseModel {
         for (int x = nodes - 1; x > 0; x--) {
             int p = parent[x];
             best[p] = Math.max(best[p], best[x]);
+            sum[p] += sum[x];
         }
         for (int x = nodes - 1; x > 0; x--) { // best is final now: insert in order
             int p = parent[x], at = child[p];

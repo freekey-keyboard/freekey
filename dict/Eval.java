@@ -9,8 +9,8 @@ import java.util.*;
  * key among the letters is typed: apostrophes, and the contractions that have them, are not measured.
  *   javac -d classes -sourcepath app/src/main/java dict/Eval.java
  *   java -cp classes org.freekey.Eval model.bin[,other.bin] sentences.txt [count] [NAME=value ...]
- * NAME: a constant of LanguageModel; DX, DY, how far off this finger always lands, in keys;
- * JOIN=0, never change the word before; v, print the mistakes.
+ * NAME: a constant of LanguageModel; HITBOX, its strength; DX, DY, how far off this finger always lands, in keys;
+ * ADAPT=1, learn that; JOIN=0, never change the word before; v, print the mistakes.
  * PERSON=lines: instead of all this, count people write that many consecutive lines each, and the model learns as
  * they type. LEFT: which share of the wrong words they leave there; v, print every word; java -ea, check that
  * nothing is seen too early.
@@ -23,8 +23,8 @@ public class Eval {
     static TouchModel geo = new TouchModel();
     static Random rnd;
     static List<Long> times;
-    static float dx, dy; // habit of this finger, in key sizes
-    static boolean join = true;
+    static float hitbox = 1, dx, dy; // habit of this finger, in key sizes
+    static boolean adapt, join = true;
     static double left = .3;
 
     static float[] touch(char c, double noise) {
@@ -72,7 +72,9 @@ public class Eval {
             char c = keysToHit.charAt(i);
             float[] p = touch(Text.fold(c), noise);
             if (p == null) continue;
-            Key k = Key.keyAt(rows, p[0], Math.max(0, Math.min(p[1], 599)));
+            // the middle of a key always writes it
+            Map<Character, Double> next = noise == 0 ? null : lm.nextChar(prev, word.toString());
+            Key k = geo.pick(keys, Key.keyAt(rows, p[0], Math.max(0, Math.min(p[1], 599))), p[0], p[1], next, hitbox);
             if (k.isLetter()) {
                 boolean accent = k.code == Text.fold(c) && k.code != c && noise == 0; // long-press only when careful
                 word.append(accent ? c : (char) k.code);
@@ -80,6 +82,7 @@ public class Eval {
                 if (fix && times != null) { // what the keyboard does at each key
                     long t = System.nanoTime();
                     lm.suggest(prev, word.toString(), touches, geo);
+                    lm.nextChar(prev, word.toString());
                     times.add(System.nanoTime() - t);
                 }
             } else if (k.code == ' ' || k.code == ',' || k.code == '.') {
@@ -110,6 +113,7 @@ public class Eval {
                     lastPrev = prev;
                     space = p;
                     out.append(auto == null ? word : auto);
+                    if (adapt) geo.learn(auto == null ? word.toString() : auto, touches);
                     word.setLength(0);
                     touches.clear();
                 }
@@ -281,6 +285,7 @@ public class Eval {
                 }
                 String[] next = Text.context(text + " ");
                 lm.predictNext(next, 3);
+                lm.nextChar(next, "");
                 if (half) perSpace.add(System.nanoTime() - t);
             }
         }
@@ -348,8 +353,10 @@ public class Eval {
             else if (f[0].equals("JOIN")) join = !f[1].equals("0");
             else if (f[0].equals("DX")) dx = Float.parseFloat(f[1]);
             else if (f[0].equals("DY")) dy = Float.parseFloat(f[1]);
+            else if (f[0].equals("ADAPT")) adapt = true;
             else if (f[0].equals("PERSON")) person = Integer.parseInt(f[1]);
             else if (f[0].equals("LEFT")) left = Double.parseDouble(f[1]);
+            else if (f[0].equals("HITBOX")) hitbox = Float.parseFloat(f[1]);
             else LanguageModel.class.getDeclaredField(f[0]).setDouble(null, Double.parseDouble(f[1]));
         }
         Key.layout(rows, 0, 1080, 0, 150);

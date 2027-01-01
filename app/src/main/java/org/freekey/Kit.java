@@ -124,6 +124,9 @@ final class Kit {
         return c;
     }
 
+    /** A paragraph of help on its own in a card. */
+    void note(ViewGroup card, int s) { text(flow(card, true, 10, 20, 10, 20), string(s), 14, look.sub, false); }
+
     /** icon: a drawable or 0. Returns the row so a control can be added at its end. */
     LinearLayout row(ViewGroup card, int icon, String title, String summary, int color, Runnable action) {
         LinearLayout r = flow(card, false, 12, 16, 12, 20);

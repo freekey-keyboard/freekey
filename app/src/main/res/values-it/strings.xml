@@ -39,6 +39,11 @@
     <string name="long_press_time">Durata pressione lunga</string>
     <string name="vibration">Vibrazione</string>
     <string name="sound">Suono</string>
+    <string name="strength">Intensità</string>
+    <string name="hitbox_help">Mentre scrivi, le lettere più probabili ricevono una zona di tocco più ampia. L’aspetto dei tasti non cambia.</string>
+    <string name="check">Verifica</string>
+    <string name="show_hitbox">Mostra lettere probabili (debug)</string>
+    <string name="show_hitbox_help">Colora i tasti in base alla probabilità</string>
     <string name="dictionary">Dizionario</string>
     <string name="privacy">Privacy</string>
     <string name="learn">Impara come scrivo</string>
@@ -64,6 +69,7 @@
         <item>FreeKey</item>
         <item>Aspetto</item>
         <item>Digitazione</item>
+        <item>Hitbox predittiva</item>
         <item>Lingua e privacy</item>
     </string-array>
 
@@ -96,6 +102,14 @@
         <item>Breve\n250 ms</item>
         <item>Normale\n350 ms</item>
         <item>Lunga\n500 ms</item>
+    </string-array>
+
+    <string-array name="hitbox">
+        <item>Disattivata</item>
+        <item>Leggera</item>
+        <item>Media</item>
+        <item>Normale</item>
+        <item>Forte</item>
     </string-array>
 
     <string-array name="languages">

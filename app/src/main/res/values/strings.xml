@@ -40,6 +40,11 @@
     <string name="long_press_time">Long-press time</string>
     <string name="vibration">Vibration</string>
     <string name="sound">Sound</string>
+    <string name="strength">Strength</string>
+    <string name="hitbox_help">While you type, the likeliest letters get a larger touch area. The keys look the same.</string>
+    <string name="check">Check</string>
+    <string name="show_hitbox">Show likely letters (debug)</string>
+    <string name="show_hitbox_help">Colours the keys by probability</string>
     <string name="dictionary">Dictionary</string>
     <string name="privacy">Privacy</string>
     <string name="learn">Learn how I type</string>
@@ -65,6 +70,7 @@
         <item>FreeKey</item>
         <item>Appearance</item>
         <item>Typing</item>
+        <item>Predictive hitbox</item>
         <item>Language and privacy</item>
     </string-array>
 
@@ -97,6 +103,14 @@
         <item>Short\n250 ms</item>
         <item>Normal\n350 ms</item>
         <item>Long\n500 ms</item>
+    </string-array>
+
+    <string-array name="hitbox">
+        <item>Off</item>
+        <item>Light</item>
+        <item>Medium</item>
+        <item>Normal</item>
+        <item>Strong</item>
     </string-array>
 
     <string-array name="languages">

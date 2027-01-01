@@ -113,7 +113,77 @@ public class EngineTest {
         }
     }
 
+    // ------------------------------------------------------------ hitbox
+
+    @Test public void noContextMeansDrawnKey() {
+        Key e = key('e');
+        float x = e.cx() + 0.45f * e.w;
+        assertSame(e, touch.pick(keys, e, x, e.cy(), null, 1f));
+        Map<Character, Double> rLikely = Map.of('r', 0.95);
+        assertSame("strength 0 disables it", e, touch.pick(keys, e, x, e.cy(), rLikely, 0f));
+    }
+
+    @Test public void likelyNeighbourGrowsButNeverStealsTheCentre() {
+        Key e = key('e'), r = key('r');
+        Map<Character, Double> rLikely = Map.of('r', 0.95, 'e', 0.01);
+        assertSame(r, touch.pick(keys, e, e.cx() + 0.4f * e.w, e.cy(), rLikely, 1f));
+        assertSame(e, touch.pick(keys, e, e.cx(), e.cy(), rLikely, 1f));
+        assertSame(e, touch.pick(keys, e, e.cx() + 0.15f * e.w, e.cy(), rLikely, 1f));
+    }
+
+    @Test public void specialKeysAreNeverResized() {
+        Key del = null;
+        for (Key k : keys) if (k.code == Key.DELETE) del = k;
+        Map<Character, Double> mLikely = Map.of('m', 1.0);
+        assertSame(del, touch.pick(keys, del, del.x + 1, del.cy(), mLikely, 1.3f));
+    }
+
+    @Test public void spaceNeverEatsALetter() {
+        Key n = key('n');
+        Map<Character, Double> odds = Map.of(' ', 0.99);
+        assertSame(n, touch.pick(keys, n, n.cx(), n.y + 0.95f * n.h, odds, 1.3f));
+    }
+
+    @Test public void punctuationIsNeverTakenForASpace() {
+        Map<Character, Double> odds = Map.of(' ', 0.99);
+        for (Key k : rows.get(rows.size() - 1)) {
+            if (k.code != ',' && k.code != '.') continue;
+            float edge = k.code == ',' ? k.x + 0.9f * k.w : k.x + 0.1f * k.w; // the side beside the space bar
+            assertSame(k, touch.pick(keys, k, edge, k.cy(), odds, 1.3f));
+        }
+    }
+
+    @Test public void learnsWhereTheFingerLands() {
+        TouchModel mine = new TouchModel();
+        mine.setKeys(rows);
+        Key n = key('n');
+        float x = n.cx(), y = n.y + n.h * 1.1f; // this user always hits the n too low, on the space bar
+        Map<Character, Double> odds = new HashMap<>();
+        for (char c : "nbhjm ".toCharArray()) odds.put(c, 1 / 6.0);
+        Key space = Key.keyAt(rows, x, y);
+        assertEquals(' ', space.code);
+        assertSame(space, mine.pick(keys, space, x, y, odds, 1f));
+        List<float[]> low = new ArrayList<>();
+        low.add(new float[]{x, y});
+        for (int i = 0; i < 60; i++) mine.learn("n", low);
+        assertSame(n, mine.pick(keys, space, x, y, odds, 1f));
+        assertSame("the middle of the space bar stays a space", space, mine.pick(keys, space, x, space.cy(), odds, 1f));
+
+        TouchModel copy = new TouchModel();
+        copy.setKeys(rows);
+        copy.load("FREEKEY1\n" + mine.snapshot() + "t\tq\tNaN\t9\t9\n");
+        assertSame(n, copy.pick(keys, space, x, y, odds, 1f));
+        copy.load("");
+        assertSame("cleared", space, copy.pick(keys, space, x, y, odds, 1f));
+    }
+
     // ------------------------------------------------------------ words
+
+    @Test public void languageDrivesNextLetter() {
+        Map<Character, Double> p = lm.nextChar(START, "hous");
+        assertTrue(p.get('e') > 0.5);
+        assertTrue(p.getOrDefault('z', 0.0) < 0.01);
+    }
 
     @Test public void whatIsTakenBackLeavesNoTrace() throws Exception {
         LanguageModel m = model("en", "it");
@@ -526,6 +596,7 @@ public class EngineTest {
         LanguageModel copy = model("it", "en");
         copy.loadUser(new StringReader(m.snapshot()));
         for (String w : "hous,zorbe,cas,don".split(",")) {
+            assertEquals(w, m.nextChar(chair, w), copy.nextChar(chair, w));
             assertEquals(w, m.suggest(chair, w, centres(w), touch).ranked,
                     copy.suggest(chair, w, centres(w), touch).ranked);
         }

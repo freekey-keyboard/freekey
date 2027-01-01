@@ -426,6 +426,16 @@ public class KeyboardTest extends KeyboardHarness {
 
     // ------------------------------------------------------------ touches
 
+    @Test public void hitboxGrowsAtTheEdgeOnly() throws Exception {
+        openText();
+        type("becaus");
+        tap('w', 0.4f); // right edge of W, next to the expected E
+        expect("Because");
+        tap(Key.DELETE);
+        tap('w', 0);    // centre of W
+        expect("Becausw");
+    }
+
     @Test public void fastTypingIsNotLost() throws Exception {
         openText();
         for (char c : "this keyboard must keep up with people who type fast ".toCharArray()) {
