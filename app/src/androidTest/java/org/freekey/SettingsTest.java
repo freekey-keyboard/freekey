@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -39,6 +40,15 @@ public class SettingsTest {
         Prefs.store(app).edit().clear().commit();
     }
 
+    @Test public void choosingAThemeAppliesItAtOnce() {
+        click(page(SettingsActivity.LOOK));
+        assertTrue("automatic is the default", checked(name(R.array.themes, 0)));
+        click(name(R.array.themes, 4));
+        assertEquals("violet", new Prefs(app).theme);
+        assertTrue(checked(name(R.array.themes, 4)));
+        assertFalse(checked(name(R.array.themes, 0)));
+    }
+
     @Test public void switchesAreStoredAndAnnounced() {
         click(page(SettingsActivity.TYPING));
         assertTrue(checked(app.getString(R.string.autocaps)));
@@ -48,10 +58,27 @@ public class SettingsTest {
     }
 
     @Test public void everyChoiceIsStored() {
+        click(page(SettingsActivity.LOOK));
+        click(name(R.array.accents, 5));
+        back();
         click(page(SettingsActivity.TYPING));
         click(name(R.array.long_press, 2));
         Prefs p = new Prefs(app);
+        assertEquals(0xFFE8685F, p.accent);
         assertEquals(500, p.longPress);
+    }
+
+    @Test public void invalidAccentIsRefused() {
+        click(page(SettingsActivity.LOOK));
+        click(name(R.array.accents, 7));
+        type("#12");
+        click("OK");
+        assertNotNull(text(app.getString(R.string.hex_wrong)));
+        assertEquals(Prefs.DEFAULT_ACCENT, new Prefs(app).accent);
+        type("#00ff88");
+        click("OK");
+        assertEquals(0xFF00FF88, new Prefs(app).accent);
+        assertTrue(checked(name(R.array.accents, 7)));
     }
 
     @Test public void anUnknownPageOpensTheHome() {
@@ -77,6 +104,16 @@ public class SettingsTest {
     private void click(String label) {
         instr.runOnMainSync(row(label)::performClick);
         instr.waitForIdleSync();
+    }
+
+    private void back() {
+        instr.runOnMainSync(activity::onBackPressed);
+        instr.waitForIdleSync();
+    }
+
+    private void type(String s) {
+        EditText field = (EditText) find(v -> v instanceof EditText);
+        instr.runOnMainSync(() -> field.setText(s));
     }
 
     /** What a screen reader is told about the row or tile with this label. */

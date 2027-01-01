@@ -3,6 +3,7 @@ package org.freekey;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -11,16 +12,20 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
@@ -30,6 +35,9 @@ public final class SettingsActivity extends MenuActivity {
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
 
     // Stored values, in the order of their names in the resource arrays.
+    private static final String[] THEMES = {Prefs.AUTO, Prefs.LIGHT, Prefs.AMOLED, Prefs.GRAY, Prefs.VIOLET};
+    private static final int[] ACCENTS =
+            {Prefs.DEFAULT_ACCENT, 0xFF9B80F2, 0xFF2A9D8F, 0xFF4F9E4A, 0xFFC28A1E, 0xFFE8685F, 0xFFD868A6};
     private static final String[] LONG_PRESS = {"250", "350", "500"};
 
     private int page;
@@ -88,8 +96,12 @@ public final class SettingsActivity extends MenuActivity {
             kit.chevron(kit.step(kit.card(box), null, R.string.in_use, R.string.tap_to_switch, this::pickKeyboard));
         else activationSteps(activation == TO_CHOOSE);
 
+        int accent = accentIndex();
+        String color = accent == ACCENTS.length ? hex(prefs.accent)
+                : names(R.array.accents)[accent].toLowerCase(Locale.ROOT);
         kit.label(box, R.string.looks);
-        link(kit.card(box), R.drawable.ic_look, LOOK, null);
+        link(kit.card(box), R.drawable.ic_look, LOOK, getString(R.string.looks_summary,
+                names(R.array.themes)[index(THEMES, prefs.chosenTheme)], color));
 
         kit.label(box, R.string.types);
         link(kit.card(box), R.drawable.ic_typing, TYPING, null);
@@ -135,6 +147,17 @@ public final class SettingsActivity extends MenuActivity {
             if (ob > ot && grown != 0) s.post(() -> s.scrollBy(0, grown));
         });
 
+        kit.label(box, R.string.colors);
+        c = kit.card(box);
+        kit.heading(c, R.string.theme);
+        kit.tiles(c, names(R.array.themes), 5, index(THEMES, prefs.chosenTheme),
+                i -> new ThemePicture(this, kit, THEMES[i], prefs.accent), i -> choose(Prefs.THEME, THEMES[i]));
+        kit.heading(c, R.string.accent);
+        kit.tiles(c, names(R.array.accents), 4, accentIndex(), this::swatch, i -> {
+            if (i == ACCENTS.length) askAccent();
+            else choose(Prefs.ACCENT, hex(ACCENTS[i]));
+        });
+
         kit.label(box, R.string.keys);
         c = kit.card(box);
         flag(c, Prefs.ALT_HINTS, R.string.alt_hints, 0, prefs.altHints);
@@ -153,7 +176,7 @@ public final class SettingsActivity extends MenuActivity {
         kit.label(box, R.string.on_touch);
         c = kit.card(box);
         kit.heading(c, R.string.long_press_time);
-        kit.tiles(c, names(R.array.long_press), 3, index(LONG_PRESS, String.valueOf(prefs.longPress)),
+        kit.tiles(c, names(R.array.long_press), 3, index(LONG_PRESS, String.valueOf(prefs.longPress)), null,
                 i -> choose(Prefs.LONG_PRESS, LONG_PRESS[i]));
         flag(c, Prefs.VIBRATE, R.string.vibration, 0, prefs.vibrate);
         flag(c, Prefs.SOUND, R.string.sound, 0, prefs.sound);
@@ -188,6 +211,27 @@ public final class SettingsActivity extends MenuActivity {
         preview.setPage(Key.PAGE_LETTERS, prefs);
     }
 
+    private void askAccent() {
+        Dialog d = dialog(R.string.accent);
+        LinearLayout sheet = d.findViewById(android.R.id.custom);
+        EditText field = field(sheet, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setText(hex(prefs.accent));
+        field.setSelection(field.length());
+        TextView hint = kit.text(sheet, getString(R.string.hex_hint), 14, kit.look.sub, false);
+        hint.setPadding(0, kit.dp(12), 0, 0);
+        buttons(d, sheet, android.R.string.ok, () -> {
+            Integer color = Prefs.parseColor(field.getText().toString());
+            if (color == null) {
+                hint.setText(R.string.hex_wrong);
+                hint.setTextColor(kit.look.bad);
+                return;
+            }
+            d.dismiss();
+            choose(Prefs.ACCENT, hex(color));
+        });
+        showTyping(d, field);
+    }
+
     // ---------------------------------------------------------------- activation
 
     private int activation() {
@@ -214,6 +258,31 @@ public final class SettingsActivity extends MenuActivity {
         } catch (PackageManager.NameNotFoundException e) {
             throw new IllegalStateException(e); // this very app
         }
+    }
+
+    private static String hex(int color) { return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF); }
+
+    /** Position of the current accent in ACCENTS, or ACCENTS.length for a custom colour. */
+    private int accentIndex() {
+        for (int i = 0; i < ACCENTS.length; i++) if (ACCENTS[i] == prefs.accent) return i;
+        return ACCENTS.length;
+    }
+
+    private View swatch(int i) {
+        boolean custom = i == ACCENTS.length, chosen = i == accentIndex();
+        TextView v = new TextView(this);
+        GradientDrawable d = kit.shape(!custom ? ACCENTS[i] : chosen ? prefs.accent : 0, 18);
+        d.setStroke(kit.dp(custom ? 1.5f : 1), custom ? kit.look.thumb : kit.look.line);
+        v.setBackground(d);
+        if (custom) {
+            v.setText("#");
+            v.setTextSize(18);
+            v.setGravity(Gravity.CENTER);
+            v.setTextColor(chosen ? Look.on(prefs.accent) : kit.look.text);
+            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        v.setLayoutParams(new LinearLayout.LayoutParams(kit.dp(36), kit.dp(36)));
+        return v;
     }
 
     /** The preview reacts to touches, so key pop-ups can be tried, but types nowhere. */

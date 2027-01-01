@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 
 /** The building blocks of the menus: labels, cards, rows, switches, tiles. */
 final class Kit {
@@ -187,28 +188,33 @@ final class Kit {
     }
 
     /** Choices side by side in equal columns, on as many lines as needed. */
-    void tiles(ViewGroup card, String[] names, int columns, int selected, IntConsumer pick) {
+    void tiles(ViewGroup card, String[] names, int columns, int selected, IntFunction<View> picture, IntConsumer pick) {
         LinearLayout line = null;
         for (int i = 0; i < names.length; i++) {
             int n = i;
             if (i % columns == 0) line = flow(card, false, 4, 8, i + columns < names.length ? 4 : 12, 8);
-            View tile = tile(names[i], 12, i == selected, () -> pick.accept(n));
+            View tile = tile(names[i], columns > 4 ? 11 : 12, i == selected, picture == null ? null : picture.apply(i),
+                    () -> pick.accept(n));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH_PARENT, 1);
             if (i % columns > 0) lp.setMarginStart(dp(5));
             line.addView(tile, lp);
         }
     }
 
-    /** The selected one gets an accent border. */
-    private View tile(String name, float sp, boolean on, Runnable action) {
+    /** The selected one gets an accent border. picture: null for none. */
+    private View tile(String name, float sp, boolean on, View picture, Runnable action) {
         LinearLayout tile = flow(null, true, 10, 3, 8, 3);
-        tile.setGravity(Gravity.CENTER);
+        tile.setGravity(picture == null ? Gravity.CENTER : Gravity.CENTER_HORIZONTAL);
         tile.setMinimumHeight(dp(48));
         GradientDrawable d = shape(on ? Look.alpha(look.accent, 0x33) : look.faint, 18);
         if (on) d.setStroke(dp(2), look.accent);
         tile.setBackground(d);
         tap(tile, 18, action);
         announce(tile, RadioButton.class, () -> on);
+        if (picture != null) {
+            tile.addView(picture);
+            ((ViewGroup.MarginLayoutParams) picture.getLayoutParams()).bottomMargin = dp(6);
+        }
         TextView label = new FitText(context);
         style(label, name, sp, on ? look.text : look.sub, false);
         label.setGravity(Gravity.CENTER);

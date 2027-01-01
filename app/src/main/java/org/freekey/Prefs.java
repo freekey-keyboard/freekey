@@ -8,28 +8,33 @@ import android.graphics.Color;
 /** Immutable snapshot of the settings, and the only place that knows their defaults. */
 final class Prefs {
     /** The names under which the settings are stored on phones: they can never change. */
-    static final String LONG_PRESS = "long_press",
+    static final String THEME = "theme", ACCENT = "accent", LONG_PRESS = "long_press",
             ALT_HINTS = "alt_hints", LARGE_TEXT = "large_text", POPUP = "popup",
             AUTOCAPS = "autocaps",
             // the released betas gave it this name
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
             CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound";
 
-    /** The themes. */
-    static final String LIGHT = "light", AMOLED = "amoled";
+    /** The values of {@link #THEME}, stored too. */
+    static final String AUTO = "auto", LIGHT = "light", AMOLED = "amoled", GRAY = "gray", VIOLET = "violet";
 
-    final int background, key, special, text, accent = 0xFF4F8EF7, onAccent;
+    static final int DEFAULT_ACCENT = 0xFF4F8EF7;
+
+    final int background, key, special, text, accent, onAccent;
     final boolean altHints, largeText, popup, autocaps, quickPeriod, spaceAfterPunctuation,
             cursor, vibrate, sound;
     final int longPress;
-    final String theme;
+    final String chosenTheme, theme; // theme: chosenTheme with AUTO resolved
 
     Prefs(Context c) {
         SharedPreferences s = store(c);
+        chosenTheme = s.getString(THEME, AUTO);
         int night = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        theme = night == Configuration.UI_MODE_NIGHT_YES ? AMOLED : LIGHT;
+        theme = !chosenTheme.equals(AUTO) ? chosenTheme : night == Configuration.UI_MODE_NIGHT_YES ? AMOLED : LIGHT;
         int[] p = palette(theme);
         background = p[0]; key = p[1]; special = p[2]; text = p[3];
+        Integer a = parseColor(s.getString(ACCENT, null));
+        accent = a == null ? DEFAULT_ACCENT : a;
         onAccent = Color.luminance(accent) > 0.3 ? Look.INK : Look.WHITE; // white keeps at least 3:1 (large text)
         longPress = Integer.parseInt(s.getString(LONG_PRESS, "350"));
         altHints = s.getBoolean(ALT_HINTS, true);
@@ -44,12 +49,22 @@ final class Prefs {
     }
 
     /** Keyboard colours of a theme: background, key, special key, text. */
-    private static int[] palette(String theme) {
-        return theme.equals(LIGHT) ? new int[]{0xFFE3E5E9, 0xFFFFFFFF, 0xFFC6CAD1, 0xFF1B1C1F}
-                : new int[]{0xFF000000, 0xFF1A1A1A, 0xFF0E0E0E, 0xFFFFFFFF};
+    static int[] palette(String theme) {
+        switch (theme) {
+            case LIGHT:  return new int[]{0xFFE3E5E9, 0xFFFFFFFF, 0xFFC6CAD1, 0xFF1B1C1F};
+            case GRAY:   return new int[]{0xFF1B1C1F, 0xFF33353A, 0xFF26282C, 0xFFFFFFFF};
+            case VIOLET: return new int[]{0xFF161322, 0xFF2E2842, 0xFF1E1A2E, 0xFFFFFFFF};
+            default:     return new int[]{0xFF000000, 0xFF1A1A1A, 0xFF0E0E0E, 0xFFFFFFFF};
+        }
     }
 
     static SharedPreferences store(Context c) {
         return c.getSharedPreferences(c.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+    }
+
+    /** "#RRGGBB" to an opaque colour, or null. */
+    static Integer parseColor(String s) {
+        if (s == null || !s.trim().matches("#[0-9a-fA-F]{6}")) return null;
+        return 0xFF000000 | Integer.parseInt(s.trim().substring(1), 16);
     }
 }

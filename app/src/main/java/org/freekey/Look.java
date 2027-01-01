@@ -8,19 +8,21 @@ import android.view.WindowInsetsController;
 
 /** Colours of the menus for the current theme, and the arithmetic of colours. */
 final class Look {
-    static final int INK = 0xFF1B1820, WHITE = 0xFFFFFFFF;
+    static final int INK = 0xFF1B1820, WHITE = 0xFFFFFFFF, DANGER = 0xFFF28B82;
 
     final boolean light;
     final int veil;                 // over the wallpaper; opaque for AMOLED
-    final int card, text, sub, faint, line, thumb;
+    final int card, sheet, text, sub, faint, line, thumb;
     final int accent;               // fills
-    final int accentText, good; // text and icons on a card, always at least 4.6:1
+    final int accentText, bad, good; // text and icons on a card, always at least 4.6:1
 
     Look(Prefs p) {
         light = p.theme.equals(Prefs.LIGHT);
         switch (p.theme) {
-            case Prefs.LIGHT:  veil = 0xEBF1F2F5; card = 0xF2FFFFFF; thumb = 0xFF6B6E76; break;
-            default:           veil = 0xFF000000; card = 0xFF1A1A1A; thumb = 0xFFCFCFCF;
+            case Prefs.LIGHT:  veil = 0xEBF1F2F5; card = 0xF2FFFFFF; sheet = 0xFFFFFFFF; thumb = 0xFF6B6E76; break;
+            case Prefs.GRAY:   veil = 0xD91B1C1F; card = 0xF22C2E33; sheet = 0xFF2C2E33; thumb = 0xFFCDCFD4; break;
+            case Prefs.VIOLET: veil = 0x99000000; card = 0xCC1E1A2E; sheet = 0xFF161322; thumb = 0xFFCFCBD8; break;
+            default:           veil = 0xFF000000; card = 0xFF1A1A1A; sheet = 0xFF1F1F1F; thumb = 0xFFCFCFCF;
         }
         text = light ? INK : WHITE;
         sub = light ? 0xCC1B1820 : 0xB3FFFFFF;
@@ -29,11 +31,12 @@ final class Look {
         // The least favourable wallpaper: black behind the white theme, white behind the dark ones.
         int ground = over(card, over(veil, light ? 0xFF000000 : WHITE));
         accentText = readable(p.accent, ground, 4.6);
-        accent = readable(p.accent, ground, 2.5);
+        accent = readable(p.accent, ground, 2.5); // only rescues custom colours that would vanish on the card
+        bad = readable(DANGER, ground, 4.6);
         good = readable(0xFF9FD3C7, ground, 4.6);
     }
 
-    /** Dark or light system-bar icons, following the theme. Keeps the other flags. */
+    /** Dark or light system-bar icons, following the chosen theme rather than the phone's. Keeps the other flags. */
     @SuppressWarnings("deprecation") // the old flags are the only way before Android 11
     static void systemBars(Window w, boolean light) {
         View decor = w.getDecorView();

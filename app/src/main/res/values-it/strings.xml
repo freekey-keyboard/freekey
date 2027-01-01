@@ -9,8 +9,12 @@
     <string name="choose_keyboard">Scegli la tastiera</string>
     <string name="enable_in_settings">Abilita nelle impostazioni</string>
     <string name="looks">Come appare</string>
+    <string name="looks_summary">%1$s · %2$s</string>
     <string name="types">Come scrive</string>
     <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono.</string>
+    <string name="colors">Colori</string>
+    <string name="theme">Tema</string>
+    <string name="accent">Colore accento</string>
     <string name="keys">Tasti</string>
     <string name="alt_hints">Mostra sui tasti i simboli della pressione lunga</string>
     <string name="large_text">Testo tasti grande</string>
@@ -25,6 +29,9 @@
     <string name="long_press_time">Durata pressione lunga</string>
     <string name="vibration">Vibrazione</string>
     <string name="sound">Suono</string>
+    <string name="hex_hint">Esadecimale, es. #4F8EF7</string>
+    <string name="hex_wrong">Colore non valido: usa il formato #RRGGBB</string>
+    <string name="cancel">Annulla</string>
     <string name="back">Indietro</string>
     <string name="key_go">Vai</string>
     <string name="key_search">Cerca</string>
@@ -36,6 +43,25 @@
         <item>FreeKey</item>
         <item>Aspetto</item>
         <item>Digitazione</item>
+    </string-array>
+
+    <string-array name="themes">
+        <item>Automatico</item>
+        <item>Bianco</item>
+        <item>AMOLED</item>
+        <item>Grigio scuro</item>
+        <item>Viola Ganimede</item>
+    </string-array>
+
+    <string-array name="accents">
+        <item>Blu</item>
+        <item>Viola</item>
+        <item>Acqua</item>
+        <item>Verde</item>
+        <item>Ambra</item>
+        <item>Corallo</item>
+        <item>Rosa</item>
+        <item>Altro…</item>
     </string-array>
 
     <string-array name="long_press">
