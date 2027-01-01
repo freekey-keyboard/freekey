@@ -61,6 +61,12 @@ public final class SettingsActivity extends MenuActivity {
         state.putInt(PAGE, page);
     }
 
+    /** The clipboard history may have been turned on or off. */
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (page == HOME) build();
+    }
+
     /** Covers both coming back from the system settings and closing the keyboard picker, which is only a dialog. */
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
@@ -124,6 +130,9 @@ public final class SettingsActivity extends MenuActivity {
         link(c, R.drawable.ic_privacy, DATA,
                 getString(R.string.data_summary, names(R.array.languages)[index(LANGS, prefs.langs)],
                         yes(prefs.learn)));
+        kit.link(c, R.drawable.ic_clips, getString(R.string.clipboard),
+                getString(Prefs.clips(this) ? R.string.clips_on : R.string.clips_off),
+                () -> startActivity(new Intent(this, ClipsActivity.class)));
         kit.row(c, R.drawable.ic_info, getString(R.string.app_name) + " " + version() + " · GPL-3.0",
                 getString(R.string.about), kit.look.text, null);
     }

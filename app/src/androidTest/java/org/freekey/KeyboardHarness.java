@@ -1,8 +1,10 @@
 package org.freekey;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.*;
 
 import android.app.Instrumentation;
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.ParcelFileDescriptor;
@@ -31,6 +33,7 @@ import java.util.concurrent.Callable;
 @RunWith(AndroidJUnit4.class)
 abstract class KeyboardHarness {
     static final int TEXT = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+    static final String PIN = "1379"; // of the screen lock some tests set and remove
 
     final Instrumentation instr = InstrumentationRegistry.getInstrumentation();
     final Context app = instr.getTargetContext();
@@ -171,9 +174,9 @@ abstract class KeyboardHarness {
     /** The middle of a suggestion. */
     private float suggestionX(int i) { return 44 * dp + (i + 0.5f) * (keyboard.getWidth() - 88 * dp) / 3; }
 
-    /** Opens the toolbar and taps one of its four buttons. */
+    /** Opens the toolbar and taps one of its five buttons. */
     void openTool(int tool) throws Exception {
-        float button = 44 * dp, cell = (keyboard.getWidth() - button) / 4;
+        float button = 44 * dp, cell = (keyboard.getWidth() - button) / 5;
         for (float x : new float[]{button / 2, button + (tool + 0.5f) * cell}) {
             tapAt(x, button / 2);
             instr.waitForIdleSync();
@@ -275,6 +278,16 @@ abstract class KeyboardHarness {
     }
 
     // ------------------------------------------------------------ phone
+
+    void assumeLockCanBeSet() {
+        assumeTrue("needs a way to set a screen lock", new File("/system/bin/locksettings").exists());
+        assumeFalse("needs a device without a screen lock",
+                app.getSystemService(KeyguardManager.class).isDeviceSecure());
+    }
+
+    void setLock() throws Exception { shell("locksettings set-pin " + PIN); }
+
+    void clearLock() throws Exception { shell("locksettings clear --old " + PIN); }
 
     void shell(String command) throws Exception {
         try (ParcelFileDescriptor fd = instr.getUiAutomation().executeShellCommand(command);

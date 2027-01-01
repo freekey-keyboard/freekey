@@ -1,6 +1,8 @@
 package org.freekey;
 
+import android.app.KeyguardManager;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Paint;
@@ -8,6 +10,7 @@ import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -32,6 +35,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -104,6 +108,12 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private long lastShift, lastSpace;
     private String[] strip = {"", "", ""};
 
+    static String pendingPaste; // chosen in the clipboard history, typed when its field gets the focus back
+    private static long pasteTried; // when, if nothing arrived; else 0
+    private String pasteInto;
+    private long lastClipTime;
+    private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::saveClip;
+
     // ---------------------------------------------------------------- lifecycle
 
     @Override public void onCreate() {
@@ -112,6 +122,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         followTheFinger();
         loadModel();
         loadEmoji();
+        getSystemService(ClipboardManager.class).addPrimaryClipChangedListener(clipListener);
     }
 
     /**
@@ -134,6 +145,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     }
 
     @Override public void onDestroy() {
+        getSystemService(ClipboardManager.class).removePrimaryClipChangedListener(clipListener);
         destroyed = true;
         saveModel();
         if (lm != null) lm.thinkOn(THINKER, () -> {});
@@ -217,7 +229,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 || cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
     }
 
-    /** A password or incognito: nothing typed here is remembered. */
+    /** A password or incognito: nothing typed or copied here is remembered. */
     private static boolean secret(EditorInfo e) {
         return password(e.inputType) || (e.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
     }
@@ -685,6 +697,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                     if (copied != null) ic.commitText(copied, 1);
                 }
                 break;
+            case KeyboardView.TOOL_CLIPS:
+                pasteInto = name(info);
+                open(new Intent(this, ClipsActivity.class).putExtra(ClipsActivity.PASTE, true));
+                break;
             case KeyboardView.TOOL_RESIZE:
                 view.startResize();
                 break;
@@ -702,6 +718,58 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     private void open(Intent i) {
         startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+    }
+
+    // ---------------------------------------------------------------- clipboard history
+
+    private static String name(EditorInfo e) { return e.packageName + "/" + e.fieldId; }
+
+    @Override public void onStartInput(EditorInfo editor, boolean restarting) {
+        super.onStartInput(editor, restarting);
+        if (pendingPaste == null) return;
+        // On the way back nothing may have the focus for a moment; a terminal has no type either.
+        if (editor.inputType == InputType.TYPE_NULL && !name(editor).equals(pasteInto)) return;
+        InputConnection ic = getCurrentInputConnection();
+        // Only where the user asked for it: in any other field the text is dropped.
+        if (ic != null && name(editor).equals(pasteInto)
+                && (pasteTried == 0 || SystemClock.uptimeMillis() - pasteTried < 1000)) {
+            ic.commitText(pendingPaste, 1);
+            // Android 17 starts the field twice: nothing arrives through the first connection, and it answers nothing.
+            if (ic.getTextBeforeCursor(1, 0) == null && pasteTried == 0) {
+                pasteTried = SystemClock.uptimeMillis();
+                return;
+            }
+        }
+        pendingPaste = null;
+        pasteTried = 0;
+    }
+
+    private void saveClip() {
+        if (!Prefs.clips(this) || !getSystemService(KeyguardManager.class).isDeviceSecure()) return;
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        ClipDescription about = clipboard.getPrimaryClipDescription();
+        if (about == null) return;
+        if (Build.VERSION.SDK_INT >= 26) { // Android announces the same copy again once it has classified the text
+            long time = about.getTimestamp();
+            if (time == lastClipTime) return;
+            lastClipTime = time;
+        }
+        // after the time is noted: the second announcement may find another field
+        EditorInfo e = getCurrentInputEditorInfo();
+        if (e != null && secret(e)) return;
+        PersistableBundle extras = about.getExtras();
+        // ClipDescription.EXTRA_IS_SENSITIVE
+        if (extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE")) return;
+        CharSequence s = copied();
+        if (s == null || s.toString().trim().isEmpty() || s.length() > ClipStore.MAX_LENGTH) return;
+        String text = s.toString();
+        UserData.DISK.execute(() -> {
+            try {
+                ClipStore.add(this, text);
+            } catch (GeneralSecurityException | IOException | RuntimeException x) { // the key store throws both kinds
+                Log.e(TAG, "cannot save the clipboard history", x);
+            }
+        });
     }
 
     @Override public void onResized() {

@@ -15,6 +15,9 @@
     <string name="types_summary">Suggestions: %1$s · correction: %2$s</string>
     <string name="your_data">Your data</string>
     <string name="data_summary">%1$s · learns how you type: %2$s</string>
+    <string name="clipboard">Clipboard</string>
+    <string name="clips_on">History protected by the screen lock</string>
+    <string name="clips_off">History off</string>
     <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice. Swipe data: FUTO. Emoji list and names: Unicode.</string>
     <string name="yes">yes</string>
     <string name="no">no</string>
@@ -65,7 +68,30 @@
     <string name="hex_wrong">Not a valid colour: use the format #RRGGBB</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
+    <string name="lock_needed">A screen lock is needed</string>
+    <string name="lock_needed_help">The clipboard history opens only with the phone’s PIN, pattern or password. Set one up to use it.</string>
+    <string name="open_settings">Open the settings</string>
+    <string name="history">Clipboard history</string>
+    <string name="history_help">Keeps the last %1$d copied texts, encrypted on this phone. You need the screen lock to see them.\n\nIt does not save passwords that apps mark as sensitive, nor what you copy while typing in a password or incognito field.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="history_locked">History locked</string>
+    <string name="locked_help">Unlock it with the phone’s PIN, pattern or password.</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_reason">Unlock to see the clipboard history</string>
+    <string name="no_clips">No saved texts</string>
+    <string name="tap_to_paste">Tap to paste</string>
+    <string name="tap_to_copy">Tap to copy</string>
+    <string name="no_clips_help">The texts you copy while FreeKey is your keyboard will appear here.</string>
+    <string name="manage">Manage</string>
+    <string name="clear_history">Clear the history</string>
+    <string name="turn_off_history">Turn off the history</string>
+    <string name="turn_off_help">Also deletes the saved texts</string>
+    <string name="clear_history_ask">Delete all the saved texts? This cannot be undone.</string>
+    <string name="turn_off">Turn off</string>
     <string name="clear">Clear</string>
+    <string name="copied">Copied</string>
+    <string name="lock_removed">The screen lock was removed: the previous history is lost</string>
+    <string name="failed">Error: the operation failed</string>
     <string name="drag_edges">Drag the edges or the centre</string>
     <string name="reset">Reset</string>
     <string name="forgotten">“%1$s” will no longer be suggested</string>
@@ -138,6 +164,7 @@
 
     <string-array name="tools">
         <item>Paste</item>
+        <item>Clipboard</item>
         <item>Size</item>
         <item>Theme</item>
         <item>Settings</item>

@@ -5,6 +5,8 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.app.KeyguardManager;
+import android.content.Intent;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.util.DisplayMetrics;
@@ -77,11 +79,36 @@ abstract class MenuActivity extends Activity {
         s.post(() -> s.scrollTo(0, y));
     }
 
+    /** A card with a title, a few words and one button. */
+    final void message(int title, String body, int action, Runnable run) {
+        LinearLayout c = kit.flow(kit.card(box), true, 14, 20, 12, 20);
+        kit.text(c, getString(title), 20, kit.look.text, true);
+        kit.text(c, body, 14, kit.look.sub, false).setPadding(0, kit.dp(6), 0, kit.dp(16));
+        kit.pill(c, action, kit.look.accent, Look.on(kit.look.accent), 52, run);
+    }
+
+    // ---------------------------------------------------------------- lock
+
+    static final int UNLOCK = 1;
+
+    /**
+     * Asks for the phone's PIN, pattern or password: the answer comes to onActivityResult as {@link #UNLOCK}.
+     * False if the phone has none.
+     */
+    @SuppressWarnings("deprecation") // its replacement, BiometricPrompt, needs a permission: FreeKey has none
+    final boolean unlock(String title, String reason) {
+        Intent i = getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent(title, reason);
+        if (i != null) startActivityForResult(i, UNLOCK);
+        return i != null;
+    }
+
     // ---------------------------------------------------------------- dialogs
+
+    Dialog asking; // the last question of confirm()
 
     /** Asks before something that cannot be undone. */
     final void confirm(int title, String question, int ok, Runnable action) {
-        Dialog d = dialog(title);
+        Dialog d = asking = dialog(title);
         LinearLayout sheet = d.findViewById(android.R.id.custom);
         kit.text(sheet, question, 16, kit.look.sub, false);
         buttons(d, sheet, ok, Look.DANGER, () -> {
@@ -104,6 +131,7 @@ abstract class MenuActivity extends Activity {
         Window w = d.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(0));
         w.setDimAmount(0.6f);
+        w.addFlags(getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE); // as secret as its page
         DisplayMetrics m = getResources().getDisplayMetrics();
         // fits a turned screen too
         w.setLayout(Math.min(Math.min(m.widthPixels, m.heightPixels) - kit.dp(56), kit.dp(480)), WRAP_CONTENT);

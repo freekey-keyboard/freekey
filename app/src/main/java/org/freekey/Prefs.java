@@ -21,7 +21,8 @@ final class Prefs {
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
             CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound", LEARN = "learn", LANGS = "langs",
             CLEAR_STAMP = "clear_stamp";
-    private static final String HEIGHT = "height", LEFT = "left", RIGHT = "right", LIFT = "lift", LANDSCAPE = "_land";
+    private static final String CLIPS = "clips", HEIGHT = "height", LEFT = "left", RIGHT = "right", LIFT = "lift",
+            LANDSCAPE = "_land";
 
     /** The values of {@link #THEME}, stored too. */
     static final String AUTO = "auto", LIGHT = "light", AMOLED = "amoled", GRAY = "gray", VIOLET = "violet";
@@ -103,6 +104,11 @@ final class Prefs {
 
     /** Changes every time the user asks to clear the typing data. */
     static long clearStamp(Context c) { return store(c).getLong(CLEAR_STAMP, 0); }
+
+    /** The clipboard history is off until the user turns it on. */
+    static boolean clips(Context c) { return store(c).getBoolean(CLIPS, false); }
+
+    static void setClips(Context c, boolean on) { store(c).edit().putBoolean(CLIPS, on).apply(); }
 
     /** What the emoji panel remembers, deleted with the learned data. */
     static final String RECENT_EMOJI = "recent_emoji", EMOJI_TONES = "emoji_tones";

@@ -37,9 +37,9 @@ final class KeyboardView extends View {
         void onResized();  // the new size has been stored
     }
 
-    static final int TOOL_PASTE = 0, TOOL_RESIZE = 1, TOOL_THEME = 2, TOOL_SETTINGS = 3, TOOL_EMOJI = 4;
-    private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_resize, R.drawable.ic_look,
-            R.drawable.ic_settings};
+    static final int TOOL_PASTE = 0, TOOL_CLIPS = 1, TOOL_RESIZE = 2, TOOL_THEME = 3, TOOL_SETTINGS = 4, TOOL_EMOJI = 5;
+    private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_clips, R.drawable.ic_resize,
+            R.drawable.ic_look, R.drawable.ic_settings};
     // ms; the other keys wait as long as the settings say
     private static final int HOLD_SUGGESTION = 600, HOLD_DELETE = 400;
 

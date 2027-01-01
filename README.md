@@ -20,6 +20,7 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 - **Swipe**: write a word by sliding over its letters.
 - **Gestures**: slide on space to move the cursor, hold backspace to delete whole words.
 - **Emoji**: search by name.
+- **Clipboard**: encrypted history, protected by your screen lock.
 - **Themes**: colours, size, number row.
 
 ## Privacy
