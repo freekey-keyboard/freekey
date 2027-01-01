@@ -429,6 +429,25 @@ final class LanguageModel {
         changed();
     }
 
+    /** The user's words that no dictionary has, with their uses; the last used at the end. */
+    Map<String, Integer> ownWords() {
+        Map<String, Integer> own = new LinkedHashMap<>(userWords);
+        own.keySet().removeIf(this::inDictionary);
+        return own;
+    }
+
+    /** The words of the dictionary that the user removed. */
+    List<String> removedWords() {
+        List<String> words = new ArrayList<>(removed);
+        Collections.sort(words);
+        return words;
+    }
+
+    void restore(String word) {
+        removed.remove(word);
+        changed();
+    }
+
     private boolean inDictionary(String w) {
         for (BaseModel b : bases) if (b.find(w) != BaseModel.NONE) return true;
         return false;

@@ -16,6 +16,7 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 ## Features
 
 - **Learning**: learns how you write and how you type.
+- **Dictionary**: your personal dictionary, protected by your screen lock. Manage the words used for predictions.
 - **Predictions**: corrects the word you type and suggests the next one, in two languages at once.
 - **Swipe**: write a word by sliding over its letters.
 - **Gestures**: slide on space to move the cursor, hold backspace to delete whole words.

@@ -4,6 +4,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 import android.app.Dialog;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -17,23 +18,28 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
     static final String PAGE = "page";
-    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5;
+    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5, WORDS = 6;
 
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
 
@@ -48,17 +54,39 @@ public final class SettingsActivity extends MenuActivity {
     private int page;
     private KeyboardView preview;
     private int activation; // as shown on the home page
+    private boolean unlocked; // the personal dictionary, until the menus are left
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         int wanted = state != null ? state.getInt(PAGE) : getIntent().getIntExtra(PAGE, HOME);
-        page = wanted >= HOME && wanted <= SIZE ? wanted : HOME; // any app can send the intent
+        page = wanted >= HOME && wanted <= WORDS ? wanted : HOME; // any app can send the intent
+        unlocked = state != null && state.getBoolean("unlocked");
         build();
+        if (page == WORDS && !unlocked && state == null) askUnlock();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt(PAGE, page);
+        state.putBoolean("unlocked", unlocked && isChangingConfigurations()); // drawn again, not brought back later
+    }
+
+    /** Left, even for a moment, the dictionary asks for the screen lock again. */
+    @Override protected void onStop() {
+        super.onStop();
+        if (!unlocked || isChangingConfigurations()) return;
+        if (!getSystemService(KeyguardManager.class).isDeviceSecure()) return; // nothing to ask, as in askUnlock()
+        unlocked = false;
+        if (page != WORDS) return;
+        if (asking != null) asking.dismiss(); // it names a word
+        build();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != UNLOCK || result != RESULT_OK) return;
+        unlocked = true;
+        if (page == WORDS) build();
     }
 
     /** The clipboard history may have been turned on or off. */
@@ -85,6 +113,13 @@ public final class SettingsActivity extends MenuActivity {
         page = newPage;
         scroll = null;
         build();
+        if (page == WORDS && !unlocked) askUnlock();
+    }
+
+    /** A phone without a screen lock has nothing to ask. */
+    private void askUnlock() {
+        unlocked = !unlock(title(WORDS), getString(R.string.words_unlock_reason));
+        if (unlocked) build();
     }
 
     // ---------------------------------------------------------------- pages
@@ -96,12 +131,18 @@ public final class SettingsActivity extends MenuActivity {
 
     @Override void content(LinearLayout root) {
         preview = null;
+        int secret = WindowManager.LayoutParams.FLAG_SECURE; // no screenshots
+        getWindow().setFlags(page == WORDS ? secret : 0, secret);
         switch (page) {
             case LOOK:   look(); break;
             case TYPING: typing(); break;
             case HITBOX: hitbox(); break;
             case DATA:   data(); break;
             case SIZE:   size(root); break;
+            case WORDS:
+                if (unlocked) words(root);
+                else message(R.string.words_locked, getString(R.string.locked_help), R.string.unlock, this::askUnlock);
+                break;
             default:     home();
         }
     }
@@ -130,6 +171,7 @@ public final class SettingsActivity extends MenuActivity {
         link(c, R.drawable.ic_privacy, DATA,
                 getString(R.string.data_summary, names(R.array.languages)[index(LANGS, prefs.langs)],
                         yes(prefs.learn)));
+        link(c, R.drawable.ic_words, WORDS, getString(R.string.words_summary));
         kit.link(c, R.drawable.ic_clips, getString(R.string.clipboard),
                 getString(Prefs.clips(this) ? R.string.clips_on : R.string.clips_off),
                 () -> startActivity(new Intent(this, ClipsActivity.class)));
@@ -265,6 +307,38 @@ public final class SettingsActivity extends MenuActivity {
         kit.row(c, R.drawable.ic_trash, getString(R.string.clear_learned), null, kit.look.bad,
                 () -> confirm(R.string.clear_learned, getString(R.string.clear_learned_ask), R.string.delete,
                         this::clearTypingData));
+    }
+
+    /** Thousands of words are possible: only the rows on screen are made. */
+    private void words(LinearLayout root) {
+        kit.note(kit.card(box), R.string.words_help);
+        Prefs p = prefs;
+        LinearLayout asked = box;
+        new Thread(() -> {
+            LanguageModel lm = UserData.learned(getApplicationContext(), p);
+            runOnUiThread(() -> { if (box == asked) words(root, lm); }); // else the page was drawn again, or left
+        }).start();
+    }
+
+    private void words(LinearLayout root, LanguageModel lm) {
+        Map<String, Integer> own = lm.ownWords();
+        List<String> words = new ArrayList<>(own.keySet());
+        Collections.reverse(words); // the last used first
+        words.addAll(lm.removedWords());
+        if (words.isEmpty()) {
+            kit.note(kit.card(box), R.string.no_words);
+            return;
+        }
+        scroll.setVisibility(View.GONE); // the list takes its place, and its share of the height
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        LinearLayout header = kit.flow(null, true, 0, 0, 0, 0);
+        kit.note(header, R.string.words_help);
+        list.addHeaderView(header, null, false);
+        WordsAdapter adapter = new WordsAdapter(this, lm, own, words);
+        list.setAdapter(adapter);
+        root.addView(list, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+        root.addView(adapter.bar);
     }
 
     // ---------------------------------------------------------------- settings

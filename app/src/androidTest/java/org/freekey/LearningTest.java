@@ -1,13 +1,19 @@
 package org.freekey;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.*;
 
+import android.app.KeyguardManager;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.widget.TextView;
 
 import org.junit.Test;
 
@@ -175,6 +181,60 @@ public class LearningTest extends KeyboardHarness {
         expect("See monday and monday ");
     }
 
+    // ------------------------------------------------------------ personal dictionary
+
+    @Test public void thePersonalDictionaryShowsAndForgetsWords() throws Exception {
+        assumeFalse("needs a device without a screen lock: the page asks for it",
+                app.getSystemService(KeyguardManager.class).isDeviceSecure());
+        openText();
+        type("zorbex wuxjat plimfo ");
+        expect("Zorbex wuxjat plimfo ");
+        instr.runOnMainSync(() -> UserData.learned(app, new Prefs(app)).remove("hello"));
+        close();
+        SettingsActivity page = openWords();
+        try {
+            click("zorbex");
+            click(app.getString(R.string.delete));
+            until("gone from the page", () -> text("zorbex") == null);
+            until("gone from the disk", () -> !saved().contains("zorbex") && saved().contains("x\thello"));
+            instr.runOnMainSync(() -> {
+                ViewGroup r = (ViewGroup) row("wuxjat");
+                r.getChildAt(r.getChildCount() - 1).performClick(); // its box: then a tap on a row chooses it too
+            });
+            click("plimfo");
+            click(app.getString(R.string.with_count, app.getString(R.string.delete), 2));
+            click(app.getString(R.string.delete));
+            until("both gone", () -> text("wuxjat") == null && text("plimfo") == null && !saved().contains("plimfo"));
+            click("hello");
+            click(app.getString(R.string.restore));
+            until("the page is empty", () -> text(app.getString(R.string.no_words)) != null);
+            until("back", () -> !saved().contains("hello"));
+        } finally {
+            instr.runOnMainSync(page::finish);
+        }
+    }
+
+    @Test public void thePersonalDictionaryOpensOnlyWithTheScreenLock() throws Exception {
+        assumeLockCanBeSet();
+        openText();
+        type("zorbex ");
+        close();
+        setLock();
+        SettingsActivity[] page = new SettingsActivity[1];
+        try {
+            page[0] = openWords();
+            SystemClock.sleep(2000);
+            assertNull("hidden until unlocked", text("zorbex"));
+            shell("input text " + PIN);
+            shell("input keyevent 66");
+            until("shown once unlocked", () -> text("zorbex") != null);
+        } finally {
+            clearLock();
+            instr.runOnMainSync(() -> UserData.learned(app, new Prefs(app)).remove("zorbex"));
+            if (page[0] != null) instr.runOnMainSync(page[0]::finish);
+        }
+    }
+
     // ------------------------------------------------------------ helpers
 
     /** Closes the field and waits until what was learned is on the disk. */
@@ -185,5 +245,33 @@ public class LearningTest extends KeyboardHarness {
 
     private String saved() throws Exception {
         return read(UserData.file(app));
+    }
+
+    private SettingsActivity openWords() {
+        return (SettingsActivity) instr.startActivitySync(new Intent(app, SettingsActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SettingsActivity.PAGE, SettingsActivity.WORDS));
+    }
+
+    /** The button of a dialog comes after its title, which may say the same. */
+    private void click(String label) throws Exception {
+        until(label, () -> text(label) != null);
+        instr.runOnMainSync(() -> row(label).performClick());
+        instr.waitForIdleSync();
+    }
+
+    private View row(String label) {
+        View v = text(label);
+        while (!v.hasOnClickListeners()) v = (View) v.getParent();
+        return v;
+    }
+
+    private static View text(String s) {
+        return Screen.find(v -> v instanceof TextView && s.contentEquals(((TextView) v).getText()) && clickable(v));
+    }
+
+    private static boolean clickable(View v) {
+        for (Object p = v; p instanceof View; p = ((View) p).getParent())
+            if (((View) p).hasOnClickListeners()) return true;
+        return ((TextView) v).getText().toString().contentEquals(v.getContext().getString(R.string.no_words));
     }
 }

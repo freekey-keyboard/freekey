@@ -13,9 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** What is learned from the typing: its file, and the model made from it. */
+/** What is learned from the typing: its file and the copy in memory. */
 final class UserData {
     private static final String TAG = "FreeKey"; // never log typed text
+
+    // Read once for the process: the keyboard and the settings change the same copy, whichever starts first.
+    private static LanguageModel shared;
+    private static String sharedFor;
 
     /**
      * Guards the user's file only: whoever clears it, on the main thread, must not wait for the dictionaries to load.
@@ -30,8 +34,10 @@ final class UserData {
 
     private UserData() { }
 
-    /** What is learned, with the dictionaries of {@code p}. Slow: not on the main thread. */
-    static LanguageModel learned(Context c, Prefs p) {
+    /** What is learned, with the dictionaries of {@code p}. Slow the first time: not on the main thread. */
+    static synchronized LanguageModel learned(Context c, Prefs p) {
+        String key = p.clearStamp + p.langs;
+        if (shared != null && key.equals(sharedFor)) return shared;
         LanguageModel m = new LanguageModel();
         for (String l : p.langs.split(",")) {
             boolean en = l.equals("en");
@@ -56,7 +62,22 @@ final class UserData {
             Log.e(TAG, "cannot read the learned words", e);
         }
         m.predictNext(Text.context(""), 3); // the first time is slow
+        shared = m;
+        sharedFor = key;
         return m;
+    }
+
+    /** Saves the words as the settings changed them, without the keyboard. */
+    static void save(Context c, LanguageModel m) {
+        long stamp = Prefs.clearStamp(c); // before the words: clearing in between makes them stale
+        String data = m.snapshot();
+        DISK.execute(() -> {
+            synchronized (FILE) {
+                TouchModel touch = new TouchModel(); // its part of the file stays as the keyboard left it
+                touch.load(read(c));
+                write(c, stamp, data + touch.snapshot(), m);
+            }
+        });
     }
 
     /** Writes what was learned, but never after "clear typing data" (same lock). */

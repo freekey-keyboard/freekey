@@ -75,6 +75,8 @@
     <string name="history_help">Keeps the last %1$d copied texts, encrypted on this phone. You need the screen lock to see them.\n\nIt does not save passwords that apps mark as sensitive, nor what you copy while typing in a password or incognito field.</string>
     <string name="turn_on">Turn on</string>
     <string name="history_locked">History locked</string>
+    <string name="words_locked">Dictionary locked</string>
+    <string name="words_unlock_reason">Unlock to see the words you have taught FreeKey</string>
     <string name="locked_help">Unlock it with the phone’s PIN, pattern or password.</string>
     <string name="unlock">Unlock</string>
     <string name="unlock_reason">Unlock to see the clipboard history</string>
@@ -95,7 +97,29 @@
     <string name="drag_edges">Drag the edges or the centre</string>
     <string name="reset">Reset</string>
     <string name="forgotten">“%1$s” will no longer be suggested</string>
+    <string name="words_summary">See the words it has learned, or remove them</string>
+    <string name="words_help">At the top, the words you taught FreeKey, the latest first: tap one to delete it. At the bottom, the dictionary words you removed from the suggestions: tap one to have it suggested again.\n\nA deleted or removed word comes back if you type it again.</string>
+    <string name="no_words">No words yet. The words you type with FreeKey that the dictionary lacks will appear here.</string>
+    <string name="removed_word">Removed from the suggestions</string>
+    <string name="restore">Restore</string>
+    <string name="forget">Delete from the learned words</string>
+    <string name="suggest_again">Suggest again</string>
+    <string name="restore_ask">Suggest “%1$s” again?</string>
+    <string name="forget_word_ask">Delete “%1$s” from the learned words?</string>
     <string name="forget_ask">“%1$s”?</string>
+    <string name="with_count" translatable="false">%1$s (%2$d)</string>
+    <plurals name="forget_words_ask">
+        <item quantity="one">Delete %d learned word?</item>
+        <item quantity="other">Delete %d learned words?</item>
+    </plurals>
+    <plurals name="restore_words_ask">
+        <item quantity="one">Suggest %d word again?</item>
+        <item quantity="other">Suggest %d words again?</item>
+    </plurals>
+    <plurals name="uses">
+        <item quantity="one">Used once</item>
+        <item quantity="other">Used %d times</item>
+    </plurals>
     <string name="key_go">Go</string>
     <string name="key_search">Search</string>
     <string name="key_send">Send</string>
@@ -109,6 +133,7 @@
         <item>Predictive hitbox</item>
         <item>Language and privacy</item>
         <item>Size and position</item>
+        <item>Personal dictionary</item>
     </string-array>
 
     <string-array name="themes">

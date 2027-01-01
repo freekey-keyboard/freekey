@@ -74,6 +74,8 @@
     <string name="history_help">Conserva gli ultimi %1$d testi copiati, cifrati su questo telefono. Per vederli serve il blocco schermo.\n\nNon salva le password che le app segnano come riservate, né quello che copi mentre scrivi in un campo password o in incognito.</string>
     <string name="turn_on">Attiva</string>
     <string name="history_locked">Cronologia bloccata</string>
+    <string name="words_locked">Dizionario bloccato</string>
+    <string name="words_unlock_reason">Sblocca per vedere le parole che hai insegnato a FreeKey</string>
     <string name="locked_help">Sblocca con il PIN, la sequenza o la password del telefono.</string>
     <string name="unlock">Sblocca</string>
     <string name="unlock_reason">Sblocca per vedere la cronologia della clipboard</string>
@@ -94,7 +96,31 @@
     <string name="drag_edges">Trascina i bordi o il centro</string>
     <string name="reset">Ripristina</string>
     <string name="forgotten">«%1$s» non verrà più suggerita</string>
+    <string name="words_summary">Vedi le parole imparate o eliminale</string>
+    <string name="words_help">In cima, le parole che hai insegnato a FreeKey, dalla più recente: toccane una per cancellarla. In fondo, le parole del dizionario che hai tolto dai suggerimenti: toccane una per farla suggerire di nuovo.\n\nUna parola cancellata o tolta torna se la scrivi di nuovo.</string>
+    <string name="no_words">Ancora nessuna parola. Qui compariranno quelle che scrivi con FreeKey e che il dizionario non ha.</string>
+    <string name="removed_word">Tolta dai suggerimenti</string>
+    <string name="restore">Ripristina</string>
+    <string name="forget">Cancella dalle parole imparate</string>
+    <string name="suggest_again">Suggerisci di nuovo</string>
+    <string name="restore_ask">Suggerire di nuovo «%1$s»?</string>
+    <string name="forget_word_ask">Cancellare «%1$s» dalle parole imparate?</string>
     <string name="forget_ask">«%1$s»?</string>
+    <plurals name="forget_words_ask">
+        <item quantity="one">Cancellare %d parola imparata?</item>
+        <item quantity="many">Cancellare %d parole imparate?</item>
+        <item quantity="other">Cancellare %d parole imparate?</item>
+    </plurals>
+    <plurals name="restore_words_ask">
+        <item quantity="one">Suggerire di nuovo %d parola?</item>
+        <item quantity="many">Suggerire di nuovo %d parole?</item>
+        <item quantity="other">Suggerire di nuovo %d parole?</item>
+    </plurals>
+    <plurals name="uses">
+        <item quantity="one">Usata una volta</item>
+        <item quantity="many">Usata %d volte</item>
+        <item quantity="other">Usata %d volte</item>
+    </plurals>
     <string name="key_go">Vai</string>
     <string name="key_search">Cerca</string>
     <string name="key_send">Invia</string>
@@ -108,6 +134,7 @@
         <item>Hitbox predittiva</item>
         <item>Lingua e privacy</item>
         <item>Dimensioni e posizione</item>
+        <item>Dizionario personale</item>
     </string-array>
 
     <string-array name="themes">

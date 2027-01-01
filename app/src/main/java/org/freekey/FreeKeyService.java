@@ -1,9 +1,11 @@
 package org.freekey;
 
+import android.annotation.SuppressLint;
 import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Paint;
 import android.inputmethodservice.InputMethodService;
@@ -62,6 +64,9 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     // the networks': typing never waits for them
     private static final ExecutorService THINKER = Executors.newSingleThreadExecutor();
 
+    @SuppressLint("StaticFieldLeak") // only until it is destroyed
+    private static FreeKeyService running;
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TouchModel touch = new TouchModel();
     private Prefs prefs;
@@ -114,11 +119,21 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private long lastClipTime;
     private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::saveClip;
 
+    /**
+     * Saves what the settings changed in {@link UserData#learned}: through the keyboard if it
+     * is running, else from here.
+     */
+    static void save(Context c, LanguageModel m) {
+        if (running != null && running.lm == m) running.saveModel();
+        else UserData.save(c, m);
+    }
+
     // ---------------------------------------------------------------- lifecycle
 
     @Override public void onCreate() {
         super.onCreate();
         prefs = new Prefs(this);
+        running = this;
         followTheFinger();
         loadModel();
         loadEmoji();
@@ -146,6 +161,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onDestroy() {
         getSystemService(ClipboardManager.class).removePrimaryClipChangedListener(clipListener);
+        running = null;
         destroyed = true;
         saveModel();
         if (lm != null) lm.thinkOn(THINKER, () -> {});

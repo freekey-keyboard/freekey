@@ -9,6 +9,7 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -290,9 +291,11 @@ public class EngineTest {
 
     @Test public void theHalvesOfAContractionAreNotLearnedAsWords() throws Exception {
         LanguageModel m = model("en");
-        m.learn(START, "don'");
-        m.learn(Text.context("don'"), "t");
-        assertFalse(m.snapshot().contains("\nu\t"));
+        for (int i = 0; i < 3; i++) {
+            m.learn(START, "don'");
+            m.learn(Text.context("don'"), "t");
+        }
+        assertEquals(Collections.emptyMap(), m.ownWords());
     }
 
     @Test public void fixesNeighbourKeyTypo() {
@@ -531,6 +534,21 @@ public class EngineTest {
         assertFalse(copy.suggest(START, "tomorr", centres("tomorr"), touch).ranked.contains("tomorrow"));
         copy.learn(START, "tomorrow");
         assertTrue(copy.suggest(START, "tomorr", centres("tomorr"), touch).ranked.contains("tomorrow"));
+    }
+
+    @Test public void showsTheWordsOfTheUserAndGivesBackTheRemovedOnes() throws Exception {
+        LanguageModel m = model("en");
+        write(m, "hello", 2);
+        write(m, "zorbex", 2);
+        write(m, "helko", 1);
+        assertEquals("the last used at the end", Arrays.asList("zorbex", "helko"),
+                new ArrayList<>(m.ownWords().keySet()));
+        m.remove("zorbex");
+        m.remove("tomorrow");
+        assertEquals(Collections.singletonMap("helko", 1), m.ownWords());
+        assertEquals("nothing is left of the others", Collections.singletonList("tomorrow"), m.removedWords());
+        m.restore("tomorrow");
+        assertTrue(m.suggest(START, "tomorr", centres("tomorr"), touch).ranked.contains("tomorrow"));
     }
 
     @Test public void whatIsLearnedAfterForgettingAWordSurvivesALoad() throws Exception {
