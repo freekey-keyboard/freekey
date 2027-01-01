@@ -62,6 +62,18 @@ public class SettingsTest {
                 text(app.getString(R.string.types_summary, app.getString(R.string.yes), app.getString(R.string.no))));
     }
 
+    @Test public void theFieldToTryTheKeyboardStaysWhileTheThemeChanges() {
+        click(page(SettingsActivity.LOOK));
+        String label = app.getString(R.string.try_keyboard);
+        View button = find(v -> label.contentEquals(String.valueOf(v.getContentDescription())));
+        instr.runOnMainSync(button::performClick);
+        instr.waitForIdleSync();
+        View field = find(v -> v instanceof EditText);
+        assertNotNull(field);
+        click(name(R.array.themes, 4));
+        assertSame(field, find(v -> v instanceof EditText));
+    }
+
     @Test public void everyChoiceIsStored() {
         click(page(SettingsActivity.LOOK));
         click(name(R.array.accents, 5));

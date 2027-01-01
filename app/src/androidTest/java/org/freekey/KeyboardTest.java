@@ -46,6 +46,15 @@ public class KeyboardTest extends KeyboardHarness {
         expect("Hello ");
     }
 
+    @Test public void aNumberRowAddedInMidWordDoesNotSpoilIt() throws Exception {
+        openText();
+        type("hello");
+        Prefs.store(app).edit().putBoolean(Prefs.NUMBER_ROW, true).commit();
+        restart(); // like the field to try the keyboard
+        type(" ");
+        expect("Hello ");
+    }
+
     @Test public void anAppThatRestartsTheInputWhenEmptiedKeepsTheWord() throws Exception {
         openText();
         instr.runOnMainSync(() -> activity.field.addTextChangedListener(new TextWatcher() {

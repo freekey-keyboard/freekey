@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,6 +25,7 @@ abstract class MenuActivity extends Activity {
     Prefs prefs;
     Kit kit;
     ScrollView scroll;
+    FrameLayout stage; // holds the scrolling column, and what floats over it
     LinearLayout box;
 
     abstract String title();
@@ -60,7 +62,9 @@ abstract class MenuActivity extends Activity {
 
         scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
-        root.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+        stage = new FrameLayout(this);
+        stage.addView(scroll);
+        root.addView(stage, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         box = kit.flow(scroll, true, 12, 16, 24, 16);
         content(root);
 

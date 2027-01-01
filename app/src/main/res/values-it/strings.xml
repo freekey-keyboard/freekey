@@ -17,6 +17,8 @@
     <string name="clipboard">Clipboard</string>
     <string name="clips_on">Cronologia protetta dal blocco schermo</string>
     <string name="clips_off">Cronologia disattivata</string>
+    <string name="try_keyboard">Prova la tastiera</string>
+    <string name="close">Chiudi</string>
     <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice. Dati degli swipe: FUTO. Lista e nomi delle emoji: Unicode.</string>
     <string name="yes">sì</string>
     <string name="no">no</string>

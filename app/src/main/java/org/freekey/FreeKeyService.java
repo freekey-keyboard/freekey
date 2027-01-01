@@ -265,6 +265,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             lm = null;
             loadModel();
         }
+        if (prefs.numberRow != old.numberRow || prefs.height != old.height) keysMoved();
     }
 
     @Override public void onFinishInputView(boolean finishing) {
@@ -791,11 +792,15 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onResized() {
         reloadPrefs();
         view.setPage(view.page, prefs);
-        // The keys are elsewhere now, so the touches mean nothing: take what was typed as it is.
+        keysMoved();
+        refresh();
+    }
+
+    /** The touches mean nothing any more: what was typed is taken as it is. */
+    private void keysMoved() {
         Collections.fill(touches, null);
         path = null;
         last = null;
-        refresh();
     }
 
     // ---------------------------------------------------------------- suggestions

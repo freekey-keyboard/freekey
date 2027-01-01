@@ -18,6 +18,8 @@
     <string name="clipboard">Clipboard</string>
     <string name="clips_on">History protected by the screen lock</string>
     <string name="clips_off">History off</string>
+    <string name="try_keyboard">Try the keyboard</string>
+    <string name="close">Close</string>
     <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice. Swipe data: FUTO. Emoji list and names: Unicode.</string>
     <string name="yes">yes</string>
     <string name="no">no</string>

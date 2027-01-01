@@ -23,6 +23,8 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
@@ -55,9 +57,12 @@ public final class SettingsActivity extends MenuActivity {
     private KeyboardView preview;
     private int activation; // as shown on the home page
     private boolean unlocked; // the personal dictionary, until the menus are left
+    private EditText trial; // while open: kept across rebuilds, so the keyboard shows each change as it is made
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // the trial field stays above the keyboard
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         int wanted = state != null ? state.getInt(PAGE) : getIntent().getIntExtra(PAGE, HOME);
         page = wanted >= HOME && wanted <= WORDS ? wanted : HOME; // any app can send the intent
         unlocked = state != null && state.getBoolean("unlocked");
@@ -145,6 +150,49 @@ public final class SettingsActivity extends MenuActivity {
                 break;
             default:     home();
         }
+        if (page != SIZE && page != WORDS) trial(root);
+    }
+
+    /** A button in the corner that opens a field at the bottom, to try the real keyboard while changing it. */
+    private void trial(LinearLayout root) {
+        InputMethodManager ime = getSystemService(InputMethodManager.class);
+        if (trial == null) {
+            ImageView b = kit.icon(stage, R.drawable.ic_typing, 56, 24, Look.on(kit.look.accent));
+            b.setBackground(kit.shape(kit.look.accent, 28));
+            b.setContentDescription(getString(R.string.try_keyboard));
+            // the end of the page stays clear of it
+            box.setPaddingRelative(kit.dp(16), kit.dp(12), kit.dp(16), kit.dp(88));
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(kit.dp(56), kit.dp(56),
+                    Gravity.BOTTOM | Gravity.END);
+            p.setMargins(0, 0, kit.dp(20), kit.dp(20));
+            b.setLayoutParams(p);
+            kit.tap(b, 28, () -> {
+                trial = new EditText(this);
+                trial.setHint(R.string.try_keyboard);
+                trial.setTextSize(18);
+                trial.setMinHeight(kit.dp(52));
+                trial.setPadding(kit.dp(16), 0, kit.dp(16), 0);
+                build();
+            });
+            return;
+        }
+        if (trial.getParent() != null) ((ViewGroup) trial.getParent()).removeView(trial);
+        trial.setTextColor(kit.look.text); // the theme may have changed
+        trial.setHintTextColor(kit.look.sub);
+        trial.setBackground(kit.shape(kit.look.faint, 18));
+        LinearLayout bar = kit.flow(root, false, 8, 8, 8, 16);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(trial, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        View close = kit.icon(bar, R.drawable.ic_close, 48, 24, kit.look.text);
+        close.setContentDescription(getString(R.string.close));
+        kit.tap(close, 24, () -> {
+            ime.hideSoftInputFromWindow(trial.getWindowToken(), 0);
+            trial = null;
+            build();
+        });
+        trial.requestFocus();
+        EditText t = trial;
+        t.post(() -> ime.showSoftInput(t, 0));
     }
 
     private void home() {
@@ -329,7 +377,7 @@ public final class SettingsActivity extends MenuActivity {
             kit.note(kit.card(box), R.string.no_words);
             return;
         }
-        scroll.setVisibility(View.GONE); // the list takes its place, and its share of the height
+        stage.setVisibility(View.GONE); // the list takes its place, and its share of the height
         ListView list = new ListView(this);
         list.setDivider(null);
         LinearLayout header = kit.flow(null, true, 0, 0, 0, 0);
@@ -351,8 +399,12 @@ public final class SettingsActivity extends MenuActivity {
             edit().putBoolean(key, v).apply();
             prefs = new Prefs(this);
             if (preview != null) refreshPreview();
+            restartTrial();
         });
     }
+
+    /** The keyboard reads the settings when it starts on a field. */
+    private void restartTrial() { if (trial != null) getSystemService(InputMethodManager.class).restartInput(trial); }
 
     private void choose(String key, String value) {
         edit().putString(key, value).apply();
