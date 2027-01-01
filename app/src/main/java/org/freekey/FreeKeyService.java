@@ -12,6 +12,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
@@ -19,7 +20,11 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,7 +63,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private final StringBuilder word = new StringBuilder();
     private final List<float[]> touches = new ArrayList<>();
     private List<String> swiped; // the word being typed was drawn: it and its alternatives
-    private List<float[]> path;  // and how
+    private List<float[]> path;  // and how; null if the keys have moved since
     private String correction;   // what the space bar will insert instead of it, if anything
     private String resumed;      // the word being typed as it was when deleting took it back; null once more is typed
     private String learned;      // the same as it was learned at its end; null if it was not, or once unlearned
@@ -89,7 +94,27 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onCreate() {
         super.onCreate();
         prefs = new Prefs(this);
+        followTheFinger();
         loadModel();
+    }
+
+    /**
+     * The system squeezes into the window the touches outside it, but the finger that resizes the
+     * keyboard runs ahead of its edge.
+     */
+    private void followTheFinger() {
+        Window w = getWindow().getWindow();
+        Window.Callback usual = w.getCallback();
+        Class<?>[] types = {Window.Callback.class};
+        w.setCallback((Window.Callback) Proxy.newProxyInstance(getClassLoader(), types, (p, method, args) -> {
+            boolean touch = method.getName().equals("dispatchTouchEvent");
+            return touch && view.resizing ? w.superDispatchTouchEvent((MotionEvent) args[0])
+                    : call(usual, method, args);
+        }));
+    }
+
+    private static Object call(Object o, Method m, Object[] args) throws Throwable {
+        try { return m.invoke(o, args); } catch (InvocationTargetException e) { throw e.getCause(); }
     }
 
     @Override public void onDestroy() {
@@ -538,6 +563,9 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                     if (copied != null) ic.commitText(copied, 1);
                 }
                 break;
+            case KeyboardView.TOOL_RESIZE:
+                view.startResize();
+                break;
             case KeyboardView.TOOL_THEME:
                 open(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.PAGE, SettingsActivity.LOOK));
                 break;
@@ -549,6 +577,16 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     private void open(Intent i) {
         startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+    }
+
+    @Override public void onResized() {
+        reloadPrefs();
+        view.setPage(view.page, prefs);
+        // The keys are elsewhere now, so the touches mean nothing: take what was typed as it is.
+        Collections.fill(touches, null);
+        path = null;
+        last = null;
+        refresh();
     }
 
     // ---------------------------------------------------------------- suggestions

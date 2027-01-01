@@ -17,6 +17,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -32,7 +33,7 @@ import java.util.Locale;
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
     static final String PAGE = "page";
-    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4;
+    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5;
 
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
 
@@ -51,7 +52,7 @@ public final class SettingsActivity extends MenuActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         int wanted = state != null ? state.getInt(PAGE) : getIntent().getIntExtra(PAGE, HOME);
-        page = wanted >= HOME && wanted <= DATA ? wanted : HOME; // any app can send the intent
+        page = wanted >= HOME && wanted <= SIZE ? wanted : HOME; // any app can send the intent
         build();
     }
 
@@ -69,8 +70,10 @@ public final class SettingsActivity extends MenuActivity {
     @SuppressWarnings("deprecation") // the replacement needs Android 13
     @Override public void onBackPressed() {
         if (page == HOME) super.onBackPressed();
-        else open(HOME);
+        else open(parent());
     }
+
+    private int parent() { return page == SIZE ? LOOK : HOME; }
 
     private void open(int newPage) {
         page = newPage;
@@ -81,17 +84,18 @@ public final class SettingsActivity extends MenuActivity {
     // ---------------------------------------------------------------- pages
 
     @Override String title() { return title(page); }
-    @Override Runnable back() { return page == HOME ? null : () -> open(HOME); }
+    @Override Runnable back() { return page == HOME ? null : () -> open(parent()); }
 
     private String title(int page) { return names(R.array.pages)[page]; }
 
-    @Override void content() {
+    @Override void content(LinearLayout root) {
         preview = null;
         switch (page) {
             case LOOK:   look(); break;
             case TYPING: typing(); break;
             case HITBOX: hitbox(); break;
             case DATA:   data(); break;
+            case SIZE:   size(root); break;
             default:     home();
         }
     }
@@ -107,7 +111,7 @@ public final class SettingsActivity extends MenuActivity {
                 : names(R.array.accents)[accent].toLowerCase(Locale.ROOT);
         kit.label(box, R.string.looks);
         link(kit.card(box), R.drawable.ic_look, LOOK, getString(R.string.looks_summary,
-                names(R.array.themes)[index(THEMES, prefs.chosenTheme)], color));
+                names(R.array.themes)[index(THEMES, prefs.chosenTheme)], color, percent(prefs.height)));
 
         kit.label(box, R.string.types);
         LinearLayout c = kit.card(box);
@@ -174,12 +178,43 @@ public final class SettingsActivity extends MenuActivity {
 
         kit.label(box, R.string.keys);
         c = kit.card(box);
+        link(c, 0, SIZE, getString(R.string.size_summary, percent(prefs.height), percent(1 - prefs.left - prefs.right)))
+                .setAccessibilityDelegate(heightActions);
         flag(c, Prefs.NUMBER_ROW, R.string.number_row, 0, prefs.numberRow);
         kit.heading(c, R.string.numbers);
         kit.tiles(c, names(R.array.numbers), 3, prefs.numbers, null, i -> choose(Prefs.NUMBERS, String.valueOf(i)));
         flag(c, Prefs.ALT_HINTS, R.string.alt_hints, 0, prefs.altHints);
         flag(c, Prefs.LARGE_TEXT, R.string.large_text, 0, prefs.largeText);
         flag(c, Prefs.POPUP, R.string.popup, 0, prefs.popup);
+    }
+
+    /** Resizing means dragging, so screen readers get the height as two actions on the row instead. */
+    private final View.AccessibilityDelegate heightActions = new View.AccessibilityDelegate() {
+        @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(android.R.id.button1,
+                    getString(R.string.taller)));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(android.R.id.button2,
+                    getString(R.string.shorter)));
+        }
+
+        @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+            if (action != android.R.id.button1 && action != android.R.id.button2)
+                return super.performAccessibilityAction(host, action, args);
+            float h = prefs.height + (action == android.R.id.button1 ? 0.1f : -0.1f);
+            Prefs.saveSize(SettingsActivity.this, Math.max(Prefs.MIN_HEIGHT, Math.min(Prefs.MAX_HEIGHT, h)),
+                    prefs.left, prefs.right, prefs.lift);
+            build();
+            getWindow().getDecorView().announceForAccessibility(getString(R.string.height, percent(prefs.height)));
+            return true;
+        }
+    };
+
+    /** The keyboard at its real size, at the bottom of the screen, ready to be dragged. */
+    private void size(LinearLayout root) {
+        kit.note(kit.card(box), R.string.size_help);
+        addPreview(root);
+        preview.startResize();
     }
 
     private void typing() {
@@ -347,6 +382,7 @@ public final class SettingsActivity extends MenuActivity {
         @Override public void onSuggestion(int index, boolean longPress) { }
         @Override public void onCursor(int direction) { }
         @Override public void onSwitchKeyboard() { }
-        @Override public void onTool(int tool) { }
+        @Override public void onTool(int tool) { if (tool == KeyboardView.TOOL_RESIZE) open(SIZE); }
+        @Override public void onResized() { open(LOOK); }
     }
 }

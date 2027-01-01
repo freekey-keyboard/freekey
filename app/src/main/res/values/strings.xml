@@ -10,7 +10,7 @@
     <string name="choose_keyboard">Choose the keyboard</string>
     <string name="enable_in_settings">Enable it in the settings</string>
     <string name="looks">How it looks</string>
-    <string name="looks_summary">%1$s · %2$s</string>
+    <string name="looks_summary">%1$s · %2$s · height %3$d%%</string>
     <string name="types">How it types</string>
     <string name="types_summary">Suggestions: %1$s · correction: %2$s</string>
     <string name="your_data">Your data</string>
@@ -22,11 +22,16 @@
     <string name="theme">Theme</string>
     <string name="accent">Accent colour</string>
     <string name="keys">Keys</string>
+    <string name="size_summary">Height %1$d%% · width %2$d%%</string>
     <string name="number_row">Number row</string>
     <string name="numbers">Numbers on the ?123 page</string>
     <string name="alt_hints">Show the long-press symbols on the keys</string>
     <string name="large_text">Large key text</string>
     <string name="popup">Show the character when a key is touched</string>
+    <string name="taller">Increase height</string>
+    <string name="shorter">Decrease height</string>
+    <string name="height">Height %1$d%%</string>
+    <string name="size_help">Drag the edges to change height and width, the centre to move the keyboard. Portrait and landscape have separate sizes.\n\nYou can also do it while typing: tap the button to the left of the suggestions, then Size.</string>
     <string name="while_typing">While typing</string>
     <string name="suggestions">Suggestions and predictions</string>
     <string name="autocorrect">Autocorrection</string>
@@ -60,6 +65,8 @@
     <string name="hex_wrong">Not a valid colour: use the format #RRGGBB</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
+    <string name="drag_edges">Drag the edges or the centre</string>
+    <string name="reset">Reset</string>
     <string name="forgotten">“%1$s” will no longer be suggested</string>
     <string name="forget_ask">“%1$s”?</string>
     <string name="key_go">Go</string>
@@ -74,6 +81,7 @@
         <item>Typing</item>
         <item>Predictive hitbox</item>
         <item>Language and privacy</item>
+        <item>Size and position</item>
     </string-array>
 
     <string-array name="themes">
@@ -129,6 +137,7 @@
 
     <string-array name="tools">
         <item>Paste</item>
+        <item>Size</item>
         <item>Theme</item>
         <item>Settings</item>
     </string-array>

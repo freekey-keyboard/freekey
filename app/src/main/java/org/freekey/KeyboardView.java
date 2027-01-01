@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
@@ -15,6 +17,7 @@ import android.view.View;
 import android.view.WindowInsets;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,10 +34,12 @@ final class KeyboardView extends View {
         void onCursor(int direction);
         void onSwitchKeyboard();
         void onTool(int tool); // one of the TOOL_ constants
+        void onResized();  // the new size has been stored
     }
 
-    static final int TOOL_PASTE = 0, TOOL_THEME = 1, TOOL_SETTINGS = 2;
-    private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_look, R.drawable.ic_settings};
+    static final int TOOL_PASTE = 0, TOOL_RESIZE = 1, TOOL_THEME = 2, TOOL_SETTINGS = 3;
+    private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_resize, R.drawable.ic_look,
+            R.drawable.ic_settings};
     // ms; the other keys wait as long as the settings say
     private static final int HOLD_SUGGESTION = 600, HOLD_DELETE = 400;
 
@@ -59,7 +64,7 @@ final class KeyboardView extends View {
     private final String[] toolNames = getResources().getStringArray(R.array.tools);
     private final SparseArray<Drawable> icons = new SparseArray<>();
     private final float dp = getResources().getDisplayMetrics().density;
-    private final float stripH = 44 * dp, fullKeyH = 54 * dp; // less where the screen is low
+    private final float stripH = 44 * dp, fullKeyH = 54 * dp; // fullKeyH: at 100%
 
     private Prefs prefs;
     private List<List<Key>> rows = new ArrayList<>();
@@ -72,7 +77,13 @@ final class KeyboardView extends View {
     private String enterLabel = "↵";
     private float keyH;
     int page;
+    private float height, left, right, lift; // see Prefs; changed live while resizing
 
+    // Resizing in place: which part is being dragged, and everything as it was when the finger landed
+    private static final int NONE = 0, TOP = 1, BOTTOM = 2, LEFT = 3, RIGHT = 4, MOVE = 5, OK = 6, RESET = 7;
+    boolean resizing;
+    private int grab;
+    private float startX, startY, startHeight, startLeft, startRight, startLift;
     private int navBar;
 
     private final ArrayList<Press> presses = new ArrayList<>();
@@ -94,6 +105,8 @@ final class KeyboardView extends View {
         // an app that restarts at every key must not lose the next one, already held
         if (newPage != page) cancelPresses();
         page = newPage;
+        resizing = false;
+        setSize(p.height, p.left, p.right, p.lift);
         prefs = p;
         rows = Key.page(page, p.numberRow, p.numbers);
         keys.clear();
@@ -111,14 +124,33 @@ final class KeyboardView extends View {
 
     // ---------------------------------------------------------------- layout
 
-    /** The keyboard never covers more than three quarters of the screen. */
-    private void layoutKeys() {
-        keyH = Math.min(fullKeyH, (getResources().getDisplayMetrics().heightPixels * 0.75f - stripH) / rows.size());
-        Key.layout(rows, 0, getWidth(), stripH, keyH);
+    private void setSize(float height, float left, float right, float lift) {
+        this.height = height; this.left = left; this.right = right; this.lift = lift;
     }
 
+    /**
+     * Room for lift and keys: the keyboard never covers more than three quarters of the screen, whatever its settings.
+     */
+    private float room() { return getResources().getDisplayMetrics().heightPixels * 0.75f - stripH; }
+
+    /** Height of all the rows at 100%. */
+    private float rowsH() { return rows.size() * fullKeyH; }
+
+    private void layoutKeys() {
+        lift = Math.max(0, Math.min(lift, (room() - rowsH() * Prefs.MIN_HEIGHT) / dp));
+        height = Math.min(height, (room() - lift * dp) / rowsH());
+        keyH = fullKeyH * height;
+        Key.layout(rows, boxLeft(), boxWidth(), stripH, keyH);
+        excludeBackGesture();
+    }
+
+    private float boxLeft() { return left * getWidth(); }
+    private float boxWidth() { return (1 - left - right) * getWidth(); }
+    private float boxRight() { return boxLeft() + boxWidth(); }
+    private float boxBottom() { return stripH + rows.size() * keyH; }
+
     @Override protected void onMeasure(int ws, int hs) {
-        setMeasuredDimension(MeasureSpec.getSize(ws), (int) Math.ceil(stripH + rows.size() * keyH) + navBar);
+        setMeasuredDimension(MeasureSpec.getSize(ws), (int) Math.ceil(boxBottom() + lift * dp) + navBar);
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { layoutKeys(); }
@@ -137,15 +169,151 @@ final class KeyboardView extends View {
         return in;
     }
 
+    // ---------------------------------------------------------------- resizing in place
+
+    void startResize() {
+        cancelPresses();
+        tools = false;
+        resizing = true;
+        grab = NONE;
+        excludeBackGesture();
+        invalidate();
+    }
+
+    /** The side handles sit where the system listens for the back gesture. */
+    private void excludeBackGesture() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        int middle = (int) (stripH + boxBottom()) / 2, half = (int) (100 * dp); // the system honours 200 dp at most
+        setSystemGestureExclusionRects(resizing
+                ? Collections.singletonList(new Rect(0, middle - half, getWidth(), middle + half))
+                : Collections.emptyList());
+    }
+
+    private void resizeTouch(MotionEvent e) {
+        float x = e.getX(), y = e.getY();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                grab = grabAt(x, y);
+                // Raw coordinates: the view itself grows and moves under the finger.
+                startX = e.getRawX(); startY = e.getRawY();
+                startHeight = height; startLeft = left; startRight = right; startLift = lift;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                drag((e.getRawX() - startX) / getWidth(), e.getRawY() - startY);
+                break;
+            case MotionEvent.ACTION_UP:
+                // moves are predicted: end where the finger did
+                drag((e.getRawX() - startX) / getWidth(), e.getRawY() - startY);
+                int g = grab;
+                grab = NONE;
+                if (g != grabAt(x, y)) break;
+                if (g == RESET) {
+                    setSize(1, 0, 0, 0);
+                    layoutKeys();
+                    requestLayout();
+                } else if (g == OK) {
+                    resizing = false;
+                    excludeBackGesture();
+                    Prefs.saveSize(getContext(), height, left, right, lift);
+                    listener.onResized();
+                }
+                break;
+            default: // a second finger or a cancelled gesture ends the drag
+                grab = NONE;
+        }
+    }
+
+    private int grabAt(float x, float y) {
+        if (button(OK).contains(x, y)) return OK;
+        if (button(RESET).contains(x, y)) return RESET;
+        float[] far = {Math.abs(y), Math.abs(y - boxBottom()), Math.abs(x - boxLeft()), Math.abs(x - boxRight())};
+        int nearest = 0;
+        for (int i = 1; i < 4; i++) if (far[i] < far[nearest]) nearest = i;
+        return far[nearest] < 40 * dp ? TOP + nearest : MOVE;
+    }
+
+    /** Each edge moves alone; the centre moves the whole keyboard. dx is a fraction of the width, dy is in pixels. */
+    private void drag(float dx, float dy) {
+        switch (grab) {
+            case TOP:
+                height = clamp(startHeight - dy / rowsH(), Prefs.MIN_HEIGHT, Prefs.MAX_HEIGHT);
+                break;
+            case BOTTOM:
+                float up = clamp(-dy / dp, -startLift, Prefs.MAX_LIFT - startLift) * dp / rowsH();
+                height = clamp(startHeight - up, Prefs.MIN_HEIGHT, Prefs.MAX_HEIGHT);
+                lift = startLift + (startHeight - height) * rowsH() / dp;
+                break;
+            case LEFT:
+                left = clamp(startLeft + dx, 0, Prefs.MAX_SIDES - right);
+                break;
+            case RIGHT:
+                right = clamp(startRight - dx, 0, Prefs.MAX_SIDES - left);
+                break;
+            case MOVE:
+                float side = clamp(dx, -startLeft, startRight);
+                left = startLeft + side;
+                right = startRight - side;
+                lift = clamp(startLift - dy / dp, 0, Math.min(Prefs.MAX_LIFT, (room() - height * rowsH()) / dp));
+                break;
+            default:
+                return;
+        }
+        layoutKeys();
+        requestLayout();
+    }
+
+    private static float clamp(float v, float min, float max) { return Math.max(min, Math.min(max, v)); }
+
+    private RectF button(int which) {
+        float cx = boxLeft() + boxWidth() / 2, cy = (stripH + boxBottom()) / 2,
+                top = which == RESET ? cy - 52 * dp : cy + 4 * dp;
+        return new RectF(cx - 60 * dp, top, cx + 60 * dp, top + 48 * dp);
+    }
+
+    private void drawResize(Canvas c) {
+        float l = boxLeft(), r = boxRight(), b = boxBottom(), cx = (l + r) / 2, cy = (stripH + b) / 2;
+        paint.setColor(Look.alpha(prefs.background, 170));
+        c.drawRect(0, stripH, getWidth(), getHeight(), paint);
+        paint.setColor(prefs.background);
+        c.drawRect(0, 0, getWidth(), stripH, paint);
+        text(c, fit(getContext().getString(R.string.drag_edges), r - l - 24 * dp, 15 * dp), cx, stripH * 0.6f,
+                prefs.text, 15 * dp);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2 * dp);
+        paint.setColor(prefs.accent);
+        c.drawRoundRect(l + dp, dp, r - dp, b - dp, 12 * dp, 12 * dp, paint);
+        paint.setStyle(Paint.Style.FILL);
+        pill(c, cx, 4 * dp, 24 * dp, 4 * dp, prefs.accent);
+        pill(c, cx, b - 4 * dp, 24 * dp, 4 * dp, prefs.accent);
+        pill(c, l + 4 * dp, cy, 4 * dp, 24 * dp, prefs.accent);
+        pill(c, r - 4 * dp, cy, 4 * dp, 24 * dp, prefs.accent);
+        for (int which = OK; which <= RESET; which++) {
+            RectF at = button(which);
+            pill(c, at.centerX(), at.centerY(), at.width() / 2, at.height() / 2,
+                    which == OK ? prefs.accent : Look.mix(prefs.key, prefs.text, 0.15f));
+            text(c, getContext().getString(which == OK ? android.R.string.ok : R.string.reset), at.centerX(),
+                    at.centerY(), which == OK ? prefs.onAccent : prefs.text, 16 * dp);
+        }
+    }
+
+    private void pill(Canvas c, float cx, float cy, float halfW, float halfH, int color) {
+        float radius = Math.min(halfW, halfH);
+        paint.setColor(color);
+        c.drawRoundRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH, radius, radius, paint);
+    }
+
     // ---------------------------------------------------------------- strip
 
+    /** Where the words are, or the tools' cells: after the square button that opens the toolbar. */
+    private float wordsLeft() { return boxLeft() + stripH; }
+
     private int cellCount() { return tools ? toolNames.length : strip.length; }
-    private float cellW() { return (getWidth() - stripH) / cellCount(); }
+    private float cellW() { return (boxWidth() - stripH) / cellCount(); }
 
     /** The cell under x, or the button that opens the toolbar. */
     private int cell(float x) {
-        if (x < stripH) return TOOLS_BUTTON;
-        return Math.min(cellCount() - 1, (int) ((x - stripH) / cellW()));
+        if (x < wordsLeft()) return TOOLS_BUTTON;
+        return Math.min(cellCount() - 1, (int) ((x - wordsLeft()) / cellW()));
     }
 
     private void stripDown(int id, float x) {
@@ -181,6 +349,11 @@ final class KeyboardView extends View {
 
     @SuppressLint("ClickableViewAccessibility")
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (resizing) {
+            resizeTouch(e);
+            invalidate();
+            return true;
+        }
         int i = e.getActionIndex(), id = e.getPointerId(i);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -208,6 +381,8 @@ final class KeyboardView extends View {
     }
 
     private void down(int id, float x, float y) {
+        float slack = boxWidth() / 20; // half a key; further out is the empty side of a narrowed keyboard
+        if (x < boxLeft() - slack || x > boxRight() + slack) return;
         if (y < stripH - 6 * dp) { // aiming at the first row, a finger often lands a little above it
             stripDown(id, x);
             return;
@@ -371,15 +546,17 @@ final class KeyboardView extends View {
         drawStrip(c);
         for (Key k : keys) drawKey(c, k);
         for (Press p : presses) drawPress(c, p);
+        if (resizing) drawResize(c);
     }
 
     private void drawStrip(Canvas c) {
         float cellW = cellW(), middle = stripH / 2;
-        icon(c, tools ? R.drawable.ic_close : R.drawable.ic_tools, middle, middle, Look.alpha(prefs.text, 200));
+        icon(c, tools ? R.drawable.ic_close : R.drawable.ic_tools, boxLeft() + middle, middle,
+                Look.alpha(prefs.text, 200));
         for (int i = 0; i < cellCount(); i++) {
-            float x = stripH + i * cellW, cx = stripH + (i + 0.5f) * cellW;
+            float x = wordsLeft() + i * cellW, cx = wordsLeft() + (i + 0.5f) * cellW;
             if (tools) {
-                boolean label = cellW >= 48 * dp; // else there is room for the icons only
+                boolean label = cellW >= 48 * dp; // a narrowed keyboard has room for the icons only
                 icon(c, TOOL_ICONS[i], cx, label ? 16 * dp : middle, prefs.text);
                 if (label) text(c, fit(toolNames[i], cellW - 2 * dp, 10.5f * dp), cx, 35 * dp, prefs.text, 10.5f * dp);
             } else {

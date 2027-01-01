@@ -171,9 +171,9 @@ abstract class KeyboardHarness {
     /** The middle of a suggestion. */
     private float suggestionX(int i) { return 44 * dp + (i + 0.5f) * (keyboard.getWidth() - 44 * dp) / 3; }
 
-    /** Opens the toolbar and taps one of its three buttons. */
+    /** Opens the toolbar and taps one of its four buttons. */
     void openTool(int tool) throws Exception {
-        float button = 44 * dp, cell = (keyboard.getWidth() - button) / 3;
+        float button = 44 * dp, cell = (keyboard.getWidth() - button) / 4;
         for (float x : new float[]{button / 2, button + (tool + 0.5f) * cell}) {
             tapAt(x, button / 2);
             instr.waitForIdleSync();
@@ -265,6 +265,13 @@ abstract class KeyboardHarness {
             if (SystemClock.uptimeMillis() - seenAt >= 150 || SystemClock.uptimeMillis() > end) return;
             SystemClock.sleep(16);
         }
+    }
+
+    /** On the main thread: from another one, a view moved by a layout under way can be seen half way. */
+    int[] where(View v) {
+        int[] o = new int[2];
+        instr.runOnMainSync(() -> v.getLocationOnScreen(o));
+        return o;
     }
 
     // ------------------------------------------------------------ phone

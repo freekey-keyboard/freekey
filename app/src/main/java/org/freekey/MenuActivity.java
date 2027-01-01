@@ -29,8 +29,8 @@ abstract class MenuActivity extends Activity {
     /** What the arrow in the title bar does; null for no arrow. */
     abstract Runnable back();
 
-    /** Fills {@link #box}. */
-    abstract void content();
+    /** Fills {@link #box}, or adds to the page itself. */
+    abstract void content(LinearLayout root);
 
     // ---------------------------------------------------------------- frame
 
@@ -60,7 +60,7 @@ abstract class MenuActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         box = kit.flow(scroll, true, 12, 16, 24, 16);
-        content();
+        content(root);
 
         root.setOnApplyWindowInsetsListener((v, in) -> {
             v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),

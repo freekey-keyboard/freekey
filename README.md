@@ -19,7 +19,7 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 - **Predictions**: corrects the word you type and suggests the next one, in two languages at once.
 - **Swipe**: write a word by sliding over its letters.
 - **Gestures**: slide on space to move the cursor, hold backspace to delete whole words.
-- **Themes**: colours, number row.
+- **Themes**: colours, size, number row.
 
 ## Privacy
 

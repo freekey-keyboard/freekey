@@ -9,7 +9,7 @@
     <string name="choose_keyboard">Scegli la tastiera</string>
     <string name="enable_in_settings">Abilita nelle impostazioni</string>
     <string name="looks">Come appare</string>
-    <string name="looks_summary">%1$s · %2$s</string>
+    <string name="looks_summary">%1$s · %2$s · altezza %3$d%%</string>
     <string name="types">Come scrive</string>
     <string name="types_summary">Suggerimenti: %1$s · correzione: %2$s</string>
     <string name="your_data">I tuoi dati</string>
@@ -21,11 +21,16 @@
     <string name="theme">Tema</string>
     <string name="accent">Colore accento</string>
     <string name="keys">Tasti</string>
+    <string name="size_summary">Altezza %1$d%% · larghezza %2$d%%</string>
     <string name="number_row">Riga dei numeri</string>
     <string name="numbers">Numeri nella pagina ?123</string>
     <string name="alt_hints">Mostra sui tasti i simboli della pressione lunga</string>
     <string name="large_text">Testo tasti grande</string>
     <string name="popup">Anteprima carattere al tocco</string>
+    <string name="taller">Aumenta altezza</string>
+    <string name="shorter">Diminuisci altezza</string>
+    <string name="height">Altezza %1$d%%</string>
+    <string name="size_help">Trascina i bordi per cambiare altezza e larghezza, il centro per spostare la tastiera. In verticale e in orizzontale le misure sono separate.\n\nPuoi farlo anche mentre scrivi: tocca il pulsante a sinistra dei suggerimenti, poi Dimensioni.</string>
     <string name="while_typing">Mentre scrivi</string>
     <string name="suggestions">Suggerimenti e predizioni</string>
     <string name="autocorrect">Correzione automatica</string>
@@ -59,6 +64,8 @@
     <string name="hex_wrong">Colore non valido: usa il formato #RRGGBB</string>
     <string name="cancel">Annulla</string>
     <string name="back">Indietro</string>
+    <string name="drag_edges">Trascina i bordi o il centro</string>
+    <string name="reset">Ripristina</string>
     <string name="forgotten">«%1$s» non verrà più suggerita</string>
     <string name="forget_ask">«%1$s»?</string>
     <string name="key_go">Vai</string>
@@ -73,6 +80,7 @@
         <item>Digitazione</item>
         <item>Hitbox predittiva</item>
         <item>Lingua e privacy</item>
+        <item>Dimensioni e posizione</item>
     </string-array>
 
     <string-array name="themes">
@@ -128,6 +136,7 @@
 
     <string-array name="tools">
         <item>Incolla</item>
+        <item>Dimensioni</item>
         <item>Tema</item>
         <item>Impostazioni</item>
     </string-array>

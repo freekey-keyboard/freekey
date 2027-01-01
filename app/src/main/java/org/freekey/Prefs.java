@@ -18,13 +18,16 @@ final class Prefs {
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
             CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound", LEARN = "learn", LANGS = "langs",
             CLEAR_STAMP = "clear_stamp";
+    private static final String HEIGHT = "height", LEFT = "left", RIGHT = "right", LIFT = "lift", LANDSCAPE = "_land";
 
     /** The values of {@link #THEME}, stored too. */
     static final String AUTO = "auto", LIGHT = "light", AMOLED = "amoled", GRAY = "gray", VIOLET = "violet";
 
     static final int DEFAULT_ACCENT = 0xFF4F8EF7;
+    static final float MIN_HEIGHT = 0.7f, MAX_HEIGHT = 1.5f, MAX_SIDES = 0.35f, MAX_LIFT = 160;
 
     final int background, key, special, text, accent, onAccent;
+    final float height, left, right, lift; // key height factor; side margins, fraction of the width; space below, dp
     final float hitbox;
     final boolean numberRow, altHints, largeText, popup, suggestions, autocorrect, autocaps, quickPeriod,
             spaceAfterPunctuation, cursor, swipe, showHitbox, vibrate, sound, learn;
@@ -42,6 +45,11 @@ final class Prefs {
         Integer a = parseColor(s.getString(ACCENT, null));
         accent = a == null ? DEFAULT_ACCENT : a;
         onAccent = Color.luminance(accent) > 0.3 ? Look.INK : Look.WHITE; // white keeps at least 3:1 (large text)
+        String o = orientation(c);
+        height = Integer.parseInt(s.getString(HEIGHT + o, "100")) / 100f;
+        left = s.getFloat(LEFT + o, 0);
+        right = s.getFloat(RIGHT + o, 0);
+        lift = s.getFloat(LIFT + o, 0);
         hitbox = Integer.parseInt(s.getString(HITBOX, "100")) / 100f;
         longPress = Integer.parseInt(s.getString(LONG_PRESS, "350"));
         numberRow = s.getBoolean(NUMBER_ROW, false);
@@ -77,6 +85,17 @@ final class Prefs {
 
     static SharedPreferences store(Context c) {
         return c.getSharedPreferences(c.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+    }
+
+    /** Portrait and landscape keep separate sizes. */
+    private static String orientation(Context c) {
+        return c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? LANDSCAPE : "";
+    }
+
+    static void saveSize(Context c, float height, float left, float right, float lift) {
+        String o = orientation(c);
+        store(c).edit().putString(HEIGHT + o, String.valueOf(Math.round(height * 100)))
+                .putFloat(LEFT + o, left).putFloat(RIGHT + o, right).putFloat(LIFT + o, lift).apply();
     }
 
     /** Changes every time the user asks to clear the typing data. */

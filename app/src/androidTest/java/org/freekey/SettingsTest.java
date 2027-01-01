@@ -80,6 +80,22 @@ public class SettingsTest {
         assertEquals("it,en", p.langs);
     }
 
+    @Test public void screenReadersCanChangeTheHeight() {
+        click(page(SettingsActivity.LOOK));
+        View row = row(page(SettingsActivity.SIZE));
+        instr.runOnMainSync(() -> row.performAccessibilityAction(android.R.id.button1, null));
+        assertEquals(1.1f, new Prefs(app).height, 0.001f);
+        assertNotNull(text(app.getString(R.string.size_summary, 110, 100)));
+    }
+
+    @Test public void sizePageShowsTheKeyboardReadyToResize() {
+        click(page(SettingsActivity.LOOK));
+        click(page(SettingsActivity.SIZE));
+        assertTrue(((KeyboardView) find(v -> v instanceof KeyboardView)).resizing);
+        back();
+        assertNotNull("back to the appearance page", text(app.getString(R.string.accent)));
+    }
+
     @Test public void invalidAccentIsRefused() {
         click(page(SettingsActivity.LOOK));
         click(name(R.array.accents, 7));
