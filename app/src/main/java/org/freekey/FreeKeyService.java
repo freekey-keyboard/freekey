@@ -2,50 +2,94 @@ package org.freekey;
 
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** The keyboard: turns keys into text. */
+/** The keyboard: turns keys into text and feeds the language model. */
 public final class FreeKeyService extends InputMethodService implements KeyboardView.Listener {
+    private static final Pattern ADDRESS = Pattern.compile("[./:@]");
     private static final int CAPITALS = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS
             | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
     private static final int KIND = InputType.TYPE_MASK_CLASS | CAPITALS; // what page and capitals a field gets
     private static final Pattern WEB = Pattern.compile("(?i)(\\bwww|\\bhttps?|\\S@)\\S*\\z"); // up to the cursor
+    // what makes a part of something longer of the letters after it: an address, "@name_", "#tag-", "60", "U."
+    private static final Pattern GLUE = Pattern.compile("(?i)(\\b(www|https?)|[@#])\\S*\\z|[.\\p{Nd}]\\z");
     private static final String SPACED = ".,;:!?…"; // what may get a space after it
     // two taps this close: caps lock on shift, a full stop on space
     private static final int LOCK_MILLIS = 300, PERIOD_MILLIS = 600;
 
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final TouchModel touch = new TouchModel();
     private Prefs prefs;
     private KeyboardView view;
-    private Field field; // null until a field is being edited
+    private boolean destroyed;
+    private Field field;      // null until a field is being edited
+    private LanguageModel lm; // null while loading; only touched on the main thread
 
     // Field being edited
     private EditorInfo info = new EditorInfo();
-    private boolean plain, caps;
+    private boolean plain, predictive, correcting, uri, remember, learning, caps;
 
-    private boolean autoSpaced; // the space before the cursor came from a punctuation mark
+    // Word being typed: one touch point per char (null when the char was chosen exactly)
+    private final StringBuilder word = new StringBuilder();
+    private final List<float[]> touches = new ArrayList<>();
+    private String correction;   // what the space bar will insert instead of it, if anything
+    private String resumed;      // the word being typed as it was when deleting took it back; null once more is typed
+    private String learned;      // the same as it was learned at its end; null if it was not, or once unlearned
+    private String asked;        // the word that the strip asks whether to forget, if any
+    private boolean joins;       // the correction takes in the last word too
+    private boolean locked;      // caps lock was on while typing it
+
+    /**
+     * The word before, when only a tap on the space bar separates it from this one: that space may be a mistake. Its
+     * touches: the space bar's too.
+     */
+    private record Last(String typed, String out, String[] prev, List<float[]> touches) { }
+    private Last last;
+
+    /** The last autocorrection, reverted by backspace. */
+    private record Fix(String typed, String out, String sep, String[] prev, boolean ownCase) { }
+    private Fix undo;
+    private Fix undone;       // the correction just undone, until settle() tells what the user wanted
+    private boolean deleting; // the delete key was used since
+
+    private boolean autoSpaced; // the space before the cursor came with a suggestion or a punctuation mark
     private boolean shift, capsLock;
     private long lastShift, lastSpace;
+    private String[] strip = {"", "", ""};
 
     // ---------------------------------------------------------------- lifecycle
 
     @Override public void onCreate() {
         super.onCreate();
         prefs = new Prefs(this);
+        loadModel();
+    }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        saveModel();
+        super.onDestroy();
     }
 
     @Override public View onCreateInputView() {
-        view = new KeyboardView(this, this);
+        view = new KeyboardView(this, this, touch);
         showPage(Key.PAGE_LETTERS);
         return view;
     }
@@ -54,24 +98,29 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onStartInputView(EditorInfo editor, boolean restarting) {
         super.onStartInputView(editor, restarting);
-        prefs = new Prefs(this);
+        reloadPrefs();
 
         int type = editor.inputType, cls = type & InputType.TYPE_MASK_CLASS,
                 variation = type & InputType.TYPE_MASK_VARIATION;
         boolean text = cls == InputType.TYPE_CLASS_TEXT;
+        boolean password = password(type);
         // Moving to another field of a web page restarts the input too.
         boolean sameKind = restarting && ((type ^ info.inputType) & KIND) == 0;
-        boolean password = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
-                || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
-        boolean address = variation == InputType.TYPE_TEXT_VARIATION_URI
+        boolean address = text && (variation == InputType.TYPE_TEXT_VARIATION_URI
                 || variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-                || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS);
         boolean again = editor == info; // hidden and shown in the same field, with the very info of the first time
         info = editor;
         // Asking for no suggestions means a name or a code: it is left as typed.
         boolean prose = text && !password && !address, asIs = (type & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0;
         plain = prose && !asIs;
+        // The strip stays all the same; address bars ask for none too, and there correcting helps.
+        predictive = text && !password;
+        uri = text && variation == InputType.TYPE_TEXT_VARIATION_URI;
+        correcting = plain || uri;
+        remember = prefs.learn && !secret(editor);
+        learning = predictive && plain && remember;
+        boolean hadCaps = caps;
         caps = prefs.autocaps && (plain || prose && (type & CAPITALS) != 0);
 
         boolean numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE
@@ -81,7 +130,9 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         boolean fresh = field != null && !again && (!restarting || field.reported == editor.initialSelStart);
         Field old = field;
         field = new Field(getCurrentInputConnection(), editor, fresh);
-        if (!sameKind || !field.continues(old)) autoSpaced = false;
+        boolean goesOn = sameKind && field.continues(old);
+        if (goesOn && predictive) field.adopt(word.length());
+        else forget();
         // some apps restart at every key
         if (!sameKind) capsLock = caps && (type & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0;
         if (!restarting) view.cancelPresses();
@@ -92,24 +143,85 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         Look.systemBars(w, light);
         // Before Android 8 the navigation icons are always white.
         w.setNavigationBarColor(light && Build.VERSION.SDK_INT < 26 ? 0xFF000000 : prefs.background);
-        autoShift();
+        if (!goesOn || caps != hadCaps) autoShift(); // or shift, just tapped, would be lost
+        refresh();
+    }
+
+    private static boolean password(int type) {
+        int cls = type & InputType.TYPE_MASK_CLASS, variation = type & InputType.TYPE_MASK_VARIATION;
+        return cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+                || cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+    }
+
+    /** A password or incognito: nothing typed here is remembered. */
+    private static boolean secret(EditorInfo e) {
+        return password(e.inputType) || (e.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
     }
 
     private void showPage(int page) {
         view.setPage(page, prefs);
     }
 
+    private void reloadPrefs() {
+        Prefs old = prefs;
+        prefs = new Prefs(this);
+        if (prefs.clearStamp != old.clearStamp || !prefs.langs.equals(old.langs)) {
+            if (prefs.clearStamp == old.clearStamp) saveModel();
+            lm = null;
+            loadModel();
+        }
+    }
+
+    @Override public void onFinishInputView(boolean finishing) {
+        super.onFinishInputView(finishing);
+        forget();
+        saveModel();
+    }
+
     @Override public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
-        if (field == null || !field.moved(os, ns, ne)) return;
+        if (field == null) return;
+        if (!field.moved(os, ns, ne)) {
+            // the next letter starts again from the text; when the input restarts, onStartInputView() decides
+            if (word.length() > 0 && field.dropped(ns, ne, cs) && !field.gone()) {
+                forget();
+                refresh();
+            }
+            return;
+        }
         // The user moved the cursor or the app changed the text (e.g. a chat cleared the field after sending).
-        autoSpaced = false;
+        forget();
         autoShift();
+        refresh();
+    }
+
+    private void loadModel() {
+        Prefs wanted = prefs;
+        UserData.DISK.execute(() -> {
+            LanguageModel m = UserData.learned(this, wanted);
+            main.post(() -> {
+                // superseded
+                if (destroyed || wanted.clearStamp != prefs.clearStamp || !wanted.langs.equals(prefs.langs)) return;
+                lm = m;
+                if (view != null) refresh();
+            });
+        });
+    }
+
+    private void saveModel() {
+        // After "clear typing data" the in-memory copy is stale: never write it back.
+        if (lm == null || !lm.isDirty() || Prefs.clearStamp(this) != prefs.clearStamp) return;
+        String data = lm.snapshot();
+        long stamp = prefs.clearStamp;
+        LanguageModel m = lm;
+        UserData.DISK.execute(() -> UserData.write(this, stamp, data, m));
     }
 
     // ---------------------------------------------------------------- keys
 
-    @Override public void onKey(Key key) {
+    @Override public void onKey(Key key, float x, float y) {
         if (field == null) return;
         if (key.code != Key.SHIFT) lastShift = 0;
         switch (key.code) {
@@ -120,36 +232,65 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 else shift = !shift;
                 lastShift = now;
                 view.setShift(shift, capsLock);
-                break;
-            case Key.LETTERS:  showPage(Key.PAGE_LETTERS); break;
-            case Key.SYMBOLS:  showPage(Key.PAGE_SYMBOLS); break;
-            case Key.SYMBOLS2: showPage(Key.PAGE_SYMBOLS2); break;
+                refresh();
+                return;
+            case Key.LETTERS:  showPage(Key.PAGE_LETTERS); return;
+            case Key.SYMBOLS:  showPage(Key.PAGE_SYMBOLS); return;
+            case Key.SYMBOLS2: showPage(Key.PAGE_SYMBOLS2); return;
             case Key.DELETE:   delete(); break;
             case Key.ENTER:    enter(); break;
-            case ' ':          space(); break;
+            case ' ':          space(new float[]{x, y}); break;
             default:
                 String s = key.label;
                 if (key.isLetter() && (shift || capsLock)) s = s.toUpperCase(Locale.ROOT);
-                type(s);
+                type(s, new float[]{x, y});
         }
+        refresh();
     }
 
     @Override public void onText(String text) {
-        if (field != null) type(text);
+        if (field == null) return;
+        type(text, null);
+        refresh();
     }
 
-    private void type(String s) {
-        if (autoSpaced && closes(s) && field.before(1).equals(" ")) {
-            field.rewrite(1, s + " "); // "hello, |" + ")" -> "hello,) |"
+    private void type(String s, float[] point) {
+        // A digit among letters is a slip, a long press or the number row: it stays in the word, to be corrected with
+        // it. On the other pages "π" is a symbol like the others.
+        boolean letter = Character.isLetter(s.charAt(0)) || word.length() > 0 && Character.isDigit(s.charAt(0));
+        if (predictive && letter && view.page == Key.PAGE_LETTERS) {
+            settle(true);
+            if (word.length() == 0) resume(0);
+            takeBack(learned);
+            resumed = null;
+            word.append(s);
+            locked |= capsLock;
+            for (int i = 0; i < s.length(); i++) touches.add(point); // "ß" uppercases to two chars
+            field.compose(word.toString());
+            undo = null;
+            autoSpaced = false;
+        } else if (word.length() > 0) {
+            boolean spaced = spaceFollows(s);
+            // in an address a dot ends no word
+            commitWord(spaced ? s + " " : s, plain && !initial(s) && ".,!?;:".contains(s), null);
+            autoSpaced = spaced;
+        } else if (autoSpaced && closes(s) && field.before(1).equals(" ")) {
+            // "hello |" + "," -> "hello, |", "ok: |" + ")" -> "ok:) |"
+            boolean spaced = plain && !WEB.matcher(field.before(Field.KEEP).trim()).find();
+            field.rewrite(1, spaced ? s + " " : s);
+            autoSpaced = spaced;
         } else {
-            autoSpaced = spaceFollows(s);
-            field.commit(autoSpaced ? s + " " : s);
+            boolean spaced = spaceFollows(s);
+            field.commit(spaced ? s + " " : s);
+            forget();
+            autoSpaced = spaced;
         }
         autoShift();
     }
 
     /** Whether {@code s} goes before the space that came by itself. */
     private boolean closes(String s) {
+        if (!plain) return (SPACED + "@/-_").contains(s);
         // the last one opened something: at the start, after a space, a bracket, "l'" or a dash
         if (s.equals("\"")) return field.before(Field.KEEP).matches("(?s)(.*[\\s(\\[{'’/—–-])?\"(?![\\s.,;:!?])[^\"]*");
         return (SPACED + ")]}»”").contains(s);
@@ -181,11 +322,13 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         return after == null ? "" : after.toString();
     }
 
-    private void space() {
+    private void space(float[] point) {
         long now = SystemClock.uptimeMillis();
         boolean doubled = now - lastSpace < PERIOD_MILLIS;
         lastSpace = now;
-        if (autoSpaced) {
+        if (word.length() > 0) {
+            commitWord(" ", true, point);
+        } else if (autoSpaced) {
             autoSpaced = false; // it is already there
         } else {
             String b = field.before(2);
@@ -196,17 +339,27 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             } else {
                 field.commit(" ");
             }
+            forget();
         }
         autoShift();
     }
 
     private void enter() {
-        autoSpaced = false;
+        // half a word is not corrected: "did|'t"
+        if (word.length() > 0 && !after().matches("\\S")) commitWord("", true, null);
+        forget();
         InputConnection ic = getCurrentInputConnection();
         if (hasAction() && ic != null) ic.performEditorAction(info.imeOptions & EditorInfo.IME_MASK_ACTION);
         else if (info.inputType == InputType.TYPE_NULL) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
         else field.commit("\n");
         autoShift();
+    }
+
+    /** True where a new word needs a space before. */
+    private boolean touchesText() {
+        String b = field.before(1);
+        if (b.equals(".") && (!plain || WEB.matcher(field.before(Field.KEEP)).find())) return false; // "www."
+        return !b.isEmpty() && !Character.isWhitespace(b.charAt(0)) && "([{«“‘\"'’/@#-–—_".indexOf(b.charAt(0)) < 0;
     }
 
     @Override public void onDeleteWord() {
@@ -215,19 +368,84 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             deleteOne();
             return;
         }
-        String b = field.before(Field.KEEP);
-        int i = b.length();
-        while (i > 0 && !Character.isLetterOrDigit(b.charAt(i - 1))) i--;
-        while (i > 0 && (Character.isLetterOrDigit(b.charAt(i - 1)) || "'’".indexOf(b.charAt(i - 1)) >= 0)) i--;
-        if (i < b.length()) field.rewrite(b.length() - i, "");
-        autoSpaced = false;
+        deleting = true;
+        boolean slip = undone != null; // left as typed, it was not learned yet
+        settle(true);
+        if (word.length() > 0) {
+            takeBack(learned);
+            field.compose("");
+        } else {
+            String b = field.before(Field.KEEP);
+            int i = b.length();
+            while (i > 0 && !Character.isLetterOrDigit(b.charAt(i - 1))) i--;
+            while (i > 0 && (Character.isLetterOrDigit(b.charAt(i - 1)) || "'’".indexOf(b.charAt(i - 1)) >= 0)) i--;
+            if (i < b.length()) field.rewrite(b.length() - i, "");
+            if (!slip) takeBack(b.substring(i).replace('’', '\'').replaceAll("[^\\p{L}\\p{N}']+$", ""));
+        }
+        forget();
         autoShift();
+        refresh();
     }
 
     private void delete() {
+        Fix f = undo;
+        undo = null;
+        deleting = true;
+        last = null;
+        if (f != null && field.before(f.out.length() + f.sep.length()).equals(f.out + f.sep)) {
+            field.rewrite(f.out.length() + f.sep.length(), f.typed + f.sep);
+            if (learning) undone = f;
+            deleting = false;
+            return;
+        }
+        String gone = field.before(1);
         autoSpaced = false;
-        deleteOne();
-        autoShift();
+        if (word.length() > 0) {
+            takeBack(learned);
+            word.setLength(word.length() - 1);
+            touches.remove(touches.size() - 1);
+            field.compose(word.toString());
+        } else if (!predictive || resume(1).isEmpty()) {
+            deleteOne();
+        } else if (undone == null && !Character.isDigit(gone.charAt(0))) { // the "mp" of "mp3" was not learned
+            learned = apostrophe(gone) ? resumed + "'" : resumed;
+            if (Character.isLetter(gone.charAt(0))) takeBack(learned + gone); // the cursor was right after the word
+        }
+        if (word.length() == 0) autoShift();
+    }
+
+    /** What was learned at its end, now that the word changes or goes: a slip repaired by hand is no word. */
+    private void takeBack(String w) {
+        learned = null;
+        if (w != null && !w.isEmpty() && learning && lm != null && !glued()) lm.unlearn(prev(), w);
+    }
+
+    /**
+     * After an undone correction: the word left as typed is the user's own; one deleted was a slip, and tells nothing.
+     * {@code goesOn}: what is being typed changes the word taken back.
+     */
+    private void settle(boolean goesOn) {
+        Fix f = undone;
+        undone = null;
+        if (f == null || lm == null) return;
+        boolean gone = deleting && (goesOn || !word.toString().equals(f.typed));
+        if (!apostrophe(f.sep)) { // half a word was not learned
+            if (gone) lm.unlearn(f.prev, f.out);
+            else lm.refuse(f.prev, f.out, f.typed);
+        }
+        if (!gone) lm.insist(f.typed, f.out, f.ownCase);
+    }
+
+    /**
+     * Deletes {@code drop} chars and takes back the word before them: what comes now is not a
+     * word of its own. Returns it.
+     */
+    private String resume(int drop) {
+        String back = field.resume(drop);
+        word.append(back);
+        for (int i = 0; i < back.length(); i++) touches.add(null);
+        resumed = back.isEmpty() ? null : back;
+        return back;
     }
 
     /** The editor knows about selections and how long an emoji is; the older Androids would tell us wrong. */
@@ -243,27 +461,236 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         // cursor must be asked for.
         CharSequence side = direction < 0 ? field.before(1) : ic.getTextAfterCursor(1, 0);
         if (side != null && side.length() == 0 && info.inputType != InputType.TYPE_NULL) return;
-        autoSpaced = false;
+        forget();
         sendDownUpKeyEvents(direction < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
         field.stepped(direction, side);
         autoShift();
+        refresh(); // what was suggested was for the place left
     }
 
     @Override public void onSwitchKeyboard() {
         getSystemService(InputMethodManager.class).showInputMethodPicker();
     }
 
+    // ---------------------------------------------------------------- suggestions
+
+    @Override public void onSuggestion(int index, boolean longPress) {
+        String s = strip[index];
+        if (field == null || lm == null || s.isEmpty()) return;
+        if (longPress && asked == null) {
+            if (s.contains(" ")) return; // two words: which one to forget?
+            asked = s;
+            strip = new String[]{getString(R.string.cancel), getString(R.string.forget_ask, s),
+                    getString(R.string.delete)};
+            view.setStrip(strip);
+            // the question takes the strip's place: easy to miss
+            if (prefs.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            return;
+        }
+        if (asked != null) {
+            if (index == 2) {
+                lm.remove(asked);
+                Toast.makeText(this, getString(R.string.forgotten, asked), Toast.LENGTH_SHORT).show();
+            }
+            refresh();
+            return;
+        }
+        settle(!s.equals(word.toString()));
+        boolean spaced = correcting && spaceNeeded(); // a name or an e-mail address would not want it
+        if (joins && s.equals(correction)) {
+            commitWord(spaced ? " " : "", true, null);
+        } else {
+            if (learning && !glued() && !s.equals(resumed)) {
+                takeBack(learned);
+                String[] prev = prev();
+                String typed = word.toString();
+                if (correction != null && s.equals(typed)) {
+                    lm.insist(typed, correction, ownCase(field.beforeWord()));
+                    lm.learn(prev, s); // twice, as after an undone correction
+                } else {
+                    lm.wrote(typed, s, ownCase(field.beforeWord()));
+                }
+                lm.learn(prev, s);
+            }
+            // replaces the word being typed, if any
+            field.commit((word.length() == 0 && touchesText() ? " " : "") + s + (spaced ? " " : ""));
+        }
+        forget();
+        autoSpaced = spaced;
+        autoShift();
+        refresh();
+    }
+
+    /**
+     * Ends the current word, corrected when allowed, followed by {@code sep}. {@code space}: where the
+     * space bar was tapped, or null.
+     */
+    private void commitWord(String sep, boolean mayCorrect, float[] space) {
+        settle(false);
+        boolean apostrophe = apostrophe(sep);
+        boolean glued = glued() || !sep.isEmpty() && Character.isDigit(sep.charAt(0)); // or the "mp" of "mp3"
+        if (apostrophe && lm != null && lm.capitalized(word.toString(), correction)) mayCorrect = true;
+        boolean join = mayCorrect && joins;
+        String typed = join ? last.out + " " + word : word.toString();
+        if (!typed.equals(resumed)) takeBack(learned); // shift has changed its capitals
+        String out = mayCorrect && correction != null ? correction : typed;
+        String[] prev = join ? last.prev : prev();
+        String before = field.beforeWord();
+        if (join) before = before.substring(0, before.length() - last.out.length() - 1);
+        boolean ownCase = ownCase(before);
+        if (join) {
+            field.finish();
+            field.rewrite(typed.length(), out + sep);
+        } else {
+            field.commit(out + sep);
+        }
+        // taken back and left as it was: already learned
+        if (learning && lm != null && !glued && !typed.equals(resumed)) {
+            if (join) {
+                lm.unlearn(prev, last.out);
+                if (!last.out.equals(last.typed) && Text.lower(out).startsWith(Text.lower(last.typed) + " "))
+                    lm.wrote(last.typed, last.typed, ownCase); // right as it was typed: no slip to remember
+            }
+            // a correction shown but not applied has been judged by nobody
+            if (mayCorrect || correction == null) lm.wrote(typed, out, ownCase);
+            lm.learn(prev, apostrophe ? out + "'" : out); // the word is "l'", not "l"
+        }
+        undo = out.equals(typed) ? null : new Fix(typed, out, sep, prev, ownCase);
+        last = null;
+        if (space != null && !join && !glued && !deliberate(ownCase)) {
+            List<float[]> all = new ArrayList<>(touches);
+            all.add(space);
+            last = new Last(typed, out, prev, all);
+        }
+        dropWord();
+    }
+
+    /** Recomputes the strip and the pending correction. */
+    private void refresh() {
+        List<String> best = new ArrayList<>();
+        correction = null;
+        joins = false;
+        asked = null;
+        if (predictive && lm != null) {
+            String[] prev = prev();
+            if (word.length() == 0) {
+                for (String w : lm.predictNext(prev, 3)) best.add(matchCase(w));
+            } else {
+                LanguageModel.Result r = lm.suggest(prev, word.toString(), touches, touch);
+                // a word taken back was already judged: only a new letter changes it
+                if (prefs.autocorrect && correctsHere() && !deliberate(ownCase(field.beforeWord()))
+                        && resumed == null) {
+                    String auto = r.autocorrect == null ? null : matchCase(r.autocorrect);
+                    correction = both(auto == null ? word.toString() : auto);
+                    joins = correction != null;
+                    if (!joins) correction = auto;
+                }
+                if (correction != null) best.add(correction);
+                if (!word.toString().equals(correction)) best.add(word.toString()); // "I" is the correction of "I"
+                for (String w : r.ranked) if (correction == null || !w.equals(r.autocorrect)) best.add(matchCase(w));
+            }
+        }
+        strip = new String[]{"", "", ""};
+        int[] order = {1, 0, 2}; // the best in the middle: it is what the space bar will insert
+        for (int i = 0; prefs.suggestions && i < Math.min(3, best.size()); i++) strip[order[i]] = best.get(i);
+        view.setStrip(strip);
+    }
+
+    /** Whether the letters being typed are no word, but a part of something longer. */
+    private boolean glued() { return GLUE.matcher(field.beforeWord()).find(); }
+
+    /** Whether the letters say that the word is meant as it is: "URL", "vitamin D", "www". */
+    private boolean deliberate(boolean ownCase) {
+        String w = word.toString(), low = Text.lower(w);
+        boolean everyLetter = (info.inputType & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0; // the field's choice
+        boolean capitals = !everyLetter
+                && (w.length() > 1 ? w.equals(w.toUpperCase(Locale.ROOT)) : ownCase && !w.equals(low));
+        // a digit is a slip only well inside a word: not in "co2", "h2o" or "web3"
+        return capitals || low.matches("(.)\\1{2,}") || low.matches(".*\\d.*") && !low.matches("\\D{2,}\\d\\D{2,}");
+    }
+
+    private static boolean apostrophe(String s) { return s.equals("'") || s.equals("’"); }
+
+    /** An address bar takes searches too: their words are corrected, an address is not. */
+    private boolean correctsHere() {
+        return correcting && !glued() && !(uri && ADDRESS.matcher(field.before(Field.KEEP)).find());
+    }
+
+    /**
+     * The last two words as one if the space between them was a slip, or with the first one corrected in the light of
+     * {@code now}, the second; null otherwise.
+     */
+    private String both(String now) {
+        if (last == null) return null;
+        String apart = last.out + " " + word;
+        if (!field.before(apart.length()).equals(apart)) return null;
+        List<float[]> both = new ArrayList<>(last.touches);
+        both.addAll(touches);
+        String one = lm.join(last.prev, last.typed + " " + word, both, touch);
+        boolean upper = Character.isUpperCase(last.typed.charAt(0));
+        if (one != null) return withCase(one, upper);
+        if (last.out.contains(" ")) return null;
+        String first = withCase(lm.again(last.prev, last.typed, last.touches, touch, now.split(" ")[0]), upper);
+        return first.equalsIgnoreCase(last.out) ? null : first + " " + now;
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /** The words before the one being typed. */
+    private String[] prev() {
+        return Text.context(field.beforeWord());
+    }
+
+    /** Forgets the word being typed; its text stays. */
+    private void dropWord() {
+        if (field != null) field.finish();
+        word.setLength(0);
+        touches.clear();
+        correction = null;
+        joins = false;
+        locked = false;
+        resumed = learned = null;
+    }
+
+    /** Forgets also what was typed before it: what follows has nothing to do with that. */
+    private void forget() {
+        settle(false);
+        dropWord();
+        last = null;
+        undo = null;
+        autoSpaced = false;
+    }
 
     private void autoShift() {
         if (!capsLock) {
-            String b = field.before(Field.KEEP);
-            // Many fields forget to ask for capitals: the setting decides. Names ask for more.
-            int words = info.inputType & InputType.TYPE_TEXT_FLAG_CAP_WORDS;
-            int modes = words != 0 ? words : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; // both would mean the latter
-            shift = caps && TextUtils.getCapsMode(b, b.length(), modes) != 0;
+            shift = caps && sentenceStart(field.before(Field.KEEP));
         }
         view.setShift(shift, capsLock);
+    }
+
+    /** Whether the next letter starts a sentence, or a word in a field of names. */
+    private boolean sentenceStart(String text) {
+        // Many fields forget to ask for capitals: the setting decides. Names ask for more.
+        int words = info.inputType & InputType.TYPE_TEXT_FLAG_CAP_WORDS;
+        int modes = words != 0 ? words : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; // both would mean the latter
+        return TextUtils.getCapsMode(text, text.length(), modes) != 0;
+    }
+
+    /**
+     * Whether the capitals of the word after {@code before} are the user's choice, not due to its place or caps lock.
+     */
+    private boolean ownCase(String before) {
+        return !locked && !sentenceStart(before);
+    }
+
+    /** Gives a dictionary word the capitalisation of what is being typed. */
+    private String matchCase(String w) {
+        return withCase(w, word.length() == 0 ? shift : Character.isUpperCase(word.charAt(0)));
+    }
+
+    private String withCase(String w, boolean upper) {
+        if (capsLock) return w.toUpperCase(Locale.ROOT);
+        return upper ? w.substring(0, 1).toUpperCase(Locale.ROOT) + w.substring(1) : w;
     }
 
     private boolean hasAction() {

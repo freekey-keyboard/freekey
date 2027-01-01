@@ -1,0 +1,13 @@
+{
+  "min_known": 5,
+  "min_unknown": 4000,
+  "min_compound": 150,
+  "one_letter": "aeoièéò",
+  "drop": ["é"],
+  "truncated": ["po'", "mo'"],
+  "aliases": {"e'": "è"},
+  "contractions": [],
+  "sure": [],
+  "elided": ["un", "s", "t", "v", "gl", "nessun", "ciascun", "qualcun", "buon", "grand"],
+  "final_accents": true
+}

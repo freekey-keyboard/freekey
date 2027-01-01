@@ -182,6 +182,15 @@ final class Kit {
         announce(r, Switch.class, () -> t.on);
     }
 
+    void radios(ViewGroup card, String[] names, int selected, IntConsumer pick) {
+        for (int i = 0; i < names.length; i++) {
+            int n = i;
+            LinearLayout r = row(card, 0, names[i], null, look.text, () -> pick.accept(n));
+            if (i == selected) icon(r, R.drawable.ic_check, 24, 22, look.accentText);
+            announce(r, RadioButton.class, () -> n == selected);
+        }
+    }
+
     /** Heading of a control inside a card. */
     void heading(ViewGroup card, int title) {
         text(flow(card, false, 14, 20, 6, 20), string(title), 17, look.text, false);

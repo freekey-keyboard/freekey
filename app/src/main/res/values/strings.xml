@@ -12,7 +12,12 @@
     <string name="looks">How it looks</string>
     <string name="looks_summary">%1$s · %2$s</string>
     <string name="types">How it types</string>
-    <string name="about">Free software. No Internet permission: nothing leaves the phone.</string>
+    <string name="types_summary">Suggestions: %1$s · correction: %2$s</string>
+    <string name="your_data">Your data</string>
+    <string name="data_summary">%1$s · learns how you type: %2$s</string>
+    <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice.</string>
+    <string name="yes">yes</string>
+    <string name="no">no</string>
     <string name="colors">Colours</string>
     <string name="theme">Theme</string>
     <string name="accent">Accent colour</string>
@@ -23,6 +28,9 @@
     <string name="large_text">Large key text</string>
     <string name="popup">Show the character when a key is touched</string>
     <string name="while_typing">While typing</string>
+    <string name="suggestions">Suggestions and predictions</string>
+    <string name="autocorrect">Autocorrection</string>
+    <string name="autocorrect_help">Backspace right after a correction undoes it</string>
     <string name="autocaps">Automatic capitals</string>
     <string name="quick_period">Double space types a full stop</string>
     <string name="space_after_punctuation">Space after punctuation</string>
@@ -32,10 +40,21 @@
     <string name="long_press_time">Long-press time</string>
     <string name="vibration">Vibration</string>
     <string name="sound">Sound</string>
+    <string name="dictionary">Dictionary</string>
+    <string name="privacy">Privacy</string>
+    <string name="learn">Learn how I type</string>
+    <string name="learn_help">What it learns stays on the phone. Never in password fields or incognito.</string>
+    <string name="clear_learned">Delete learned data</string>
+    <string name="clear_learned_ask">Delete all the learned words and typing habits? This cannot be undone.</string>
+    <string name="delete">Delete</string>
+    <string name="deleted">Data deleted</string>
+    <string name="delete_failed">Error: data not deleted</string>
     <string name="hex_hint">Hexadecimal, e.g. #4F8EF7</string>
     <string name="hex_wrong">Not a valid colour: use the format #RRGGBB</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
+    <string name="forgotten">“%1$s” will no longer be suggested</string>
+    <string name="forget_ask">“%1$s”?</string>
     <string name="key_go">Go</string>
     <string name="key_search">Search</string>
     <string name="key_send">Send</string>
@@ -46,6 +65,7 @@
         <item>FreeKey</item>
         <item>Appearance</item>
         <item>Typing</item>
+        <item>Language and privacy</item>
     </string-array>
 
     <string-array name="themes">
@@ -77,5 +97,17 @@
         <item>Short\n250 ms</item>
         <item>Normal\n350 ms</item>
         <item>Long\n500 ms</item>
+    </string-array>
+
+    <string-array name="languages">
+        <item>Italian</item>
+        <item>English</item>
+        <item>Italian + English</item>
+    </string-array>
+
+    <string-array name="preview_words">
+        <item>Helko</item>
+        <item>Hello</item>
+        <item>Help</item>
     </string-array>
 </resources>

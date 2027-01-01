@@ -27,7 +27,7 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix ".debug" } // beside the real app: its tests wipe the settings
+        debug { applicationIdSuffix ".debug" } // beside the real app: its tests wipe the learned words and the settings
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")

@@ -10,3 +10,5 @@ keystore.properties
 *.log
 *.iml
 .idea/
+__pycache__/
+classes/

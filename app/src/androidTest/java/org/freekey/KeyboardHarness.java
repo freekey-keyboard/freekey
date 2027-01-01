@@ -20,9 +20,11 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.runner.RunWith;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Scanner;
 import java.util.concurrent.Callable;
 
 /** Types on the real keyboard with injected touches and reads the result from a real text field. */
@@ -40,20 +42,28 @@ abstract class KeyboardHarness {
         String ime = app.getPackageName() + "/" + FreeKeyService.class.getName();
         shell("ime enable " + ime);
         shell("ime set " + ime);
-        Prefs.store(app).edit().clear().commit(); // default settings for every test
+        // Default settings and an empty personal model for every test.
+        Prefs.store(app).edit().clear().putString("langs", "en").commit();
+        UserData.clear(app); // a save of the last test may be under way
     }
 
     @After public void tearDown() { close(); }
 
     // ------------------------------------------------------------ field
 
-    void openText() throws Exception { open(TEXT, 0); }
+    void openText() throws Exception {
+        open(TEXT, 0);
+        waitForModel();
+    }
 
-    void open(int inputType, int imeOptions) throws Exception {
+    void open(int inputType, int imeOptions) throws Exception { open(inputType, imeOptions, false); }
+
+    void open(int inputType, int imeOptions, boolean quirky) throws Exception {
         activity = (TestActivity) instr.startActivitySync(new Intent(app, TestActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(TestActivity.INPUT_TYPE, inputType)
-                .putExtra(TestActivity.IME_OPTIONS, imeOptions));
+                .putExtra(TestActivity.IME_OPTIONS, imeOptions)
+                .putExtra(TestActivity.QUIRKY, quirky));
         until("keyboard shown", () -> {
             keyboard = (KeyboardView) Screen.find(v -> v instanceof KeyboardView);
             if (keyboard != null && keyboard.isShown() && keyboard.getWidth() > 0) return true;
@@ -62,6 +72,10 @@ abstract class KeyboardHarness {
             return false;
         });
         SystemClock.sleep(500); // slide-in animation
+    }
+
+    void waitForModel() throws Exception {
+        until("dictionary loaded", () -> !keyboard.strip[1].isEmpty());
     }
 
     void close() {
@@ -92,7 +106,7 @@ abstract class KeyboardHarness {
         }
     }
 
-    /** Polls a condition on the main thread for up to 15 seconds. */
+    /** Polls a condition on the main thread for up to 15 seconds: a phone takes 3–4 s to load the dictionary. */
     void until(String what, Callable<Boolean> condition) throws Exception {
         long end = SystemClock.uptimeMillis() + 15000;
         boolean[] ok = {false};
@@ -108,7 +122,7 @@ abstract class KeyboardHarness {
         throw new AssertionError("timeout: " + what);
     }
 
-    // ------------------------------------------------------------ keys
+    // ------------------------------------------------------------ keys and strip
 
     Key key(int code) {
         for (Key k : keyboard.keys) if (k.code == code) return k;
@@ -119,12 +133,26 @@ abstract class KeyboardHarness {
 
     void tap(int code) { tap(code, 0); }
 
+    void doubleTap(int code) {
+        Key k = key(code);
+        tapAt(k.cx(), k.cy());
+        tapAt(k.cx(), k.cy());
+        instr.waitForIdleSync();
+    }
+
     /** Taps a key, {@code dx} key widths away from its centre. */
     void tap(int code, float dx) {
         Key k = key(code);
         tapAt(k.cx() + dx * k.w, k.cy());
         instr.waitForIdleSync();
     }
+
+    void tapSuggestion(int i) { tapAt(suggestionX(i), 20); }
+
+    void holdSuggestion(int i) { holdAt(suggestionX(i), 20, 800); }
+
+    /** The middle of a suggestion. */
+    private float suggestionX(int i) { return (i + 0.5f) * keyboard.getWidth() / 3; }
 
     // ------------------------------------------------------------ touches
 
@@ -220,5 +248,9 @@ abstract class KeyboardHarness {
              InputStream in = new FileInputStream(fd.getFileDescriptor())) {
             while (in.read() != -1) { /* wait for the command to finish */ }
         }
+    }
+
+    static String read(File f) throws Exception {
+        try (Scanner in = new Scanner(f, "UTF-8").useDelimiter("\\A")) { return in.hasNext() ? in.next() : ""; }
     }
 }

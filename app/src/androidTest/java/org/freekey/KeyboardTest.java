@@ -3,18 +3,302 @@ package org.freekey;
 import static org.junit.Assert.*;
 
 import android.os.SystemClock;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 
 import org.junit.Test;
 
-/** Typing with taps: capitals, spaces and what the app does to the text meanwhile. */
+import java.util.Arrays;
+
+/** Typing with taps: corrections, capitals, spaces and what the app does to the text meanwhile. */
 public class KeyboardTest extends KeyboardHarness {
+    // ------------------------------------------------------------ corrections
+
+    @Test public void autocorrectsAndBackspaceUndoes() throws Exception {
+        openText();
+        type("helko ");
+        expect("Hello ");
+        tap(Key.DELETE);
+        expect("Helko ");
+    }
+
+    @Test public void anAppThatRestartsTheInputLetsTheCorrectionBeUndone() throws Exception {
+        openText();
+        type("helko ");
+        restart();
+        tap(Key.DELETE);
+        expect("Helko ");
+    }
+
+    @Test public void aWordGoesOnWhenTheAppRestartsTheInput() throws Exception {
+        openText();
+        type("helk");
+        restart();
+        type("o");
+        restart();
+        type(" ");
+        expect("Hello ");
+    }
+
+    @Test public void anAppThatRestartsTheInputWhenEmptiedKeepsTheWord() throws Exception {
+        openText();
+        instr.runOnMainSync(() -> activity.field.addTextChangedListener(new TextWatcher() {
+            private int before;
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                before = s.length();
+            }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) {
+                if (before == 0 || s.length() == 0) // another enter key
+                    app.getSystemService(InputMethodManager.class).restartInput(activity.field);
+            }
+        }));
+        type("h");
+        SystemClock.sleep(300);
+        type("elko ");
+        expect("Hello ");
+    }
+
+    @Test public void anApostropheKeepsTheCapitalOfTheWordBefore() throws Exception {
+        openText();
+        type("and i");
+        tap(Key.SYMBOLS);
+        type("'");
+        tap(Key.LETTERS);
+        type("m ");
+        expect("And I'm ");
+    }
+
+    @Test public void withoutSuggestionsTheCorrectionStays() throws Exception {
+        openText(); // the strip tells when the dictionary is loaded
+        close();
+        Prefs.store(app).edit().putBoolean(Prefs.SUGGESTIONS, false).commit();
+        open(TEXT, 0);
+        type("helko");
+        assertEquals("", String.join("", keyboard.strip));
+        type(" ");
+        expect("Hello ");
+    }
+
+    @Test public void aSuggestionBeforeACommaAddsNoSpace() throws Exception {
+        openText();
+        put("I saw hous, then");
+        instr.runOnMainSync(() -> activity.field.setSelection(10));
+        SystemClock.sleep(300); // the keyboard hears of it
+        type("e");
+        until("suggestion", () -> keyboard.strip[1].equals("house"));
+        tapSuggestion(1);
+        expect("I saw house, then");
+    }
+
+    @Test public void initialsAndAbbreviationsStayAsTyped() throws Exception {
+        openText();
+        type("u.s. troops for e.g. this ");
+        expect("U.s. troops for e.g. this ");
+        type("i can");
+        tap(Key.SYMBOLS);
+        type("'");
+        tap(Key.LETTERS);
+        type("t.then ");
+        expect("U.s. troops for e.g. this I can't. Then ");
+    }
+
+    @Test public void halfAWordIsNotCorrectedByEnter() throws Exception {
+        open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE);
+        waitForModel();
+        put("i did't know");
+        instr.runOnMainSync(() -> activity.field.setSelection(5));
+        SystemClock.sleep(300);
+        type("n");
+        tap(Key.ENTER);
+        expect("i didn't know");
+    }
+
+    @Test public void capitalsOfOnesOwnAreNotCorrected() throws Exception {
+        openText();
+        type("send the ");
+        doubleTap(Key.SHIFT);
+        type("url ");
+        tap(Key.SHIFT);
+        type("please ");
+        expect("Send the URL please ");
+        type("vitamins");
+        tap(Key.SYMBOLS);
+        type(":");
+        tap(Key.LETTERS);
+        tap(Key.SHIFT);
+        type("d and ");
+        expect("Send the URL please vitamins: D and ");
+    }
+
+    @Test public void lettersAfterADigitOrADotAreNoWord() throws Exception {
+        openText();
+        type("in the ");
+        tap(Key.SYMBOLS);
+        type("60");
+        tap(Key.LETTERS);
+        type("s it was at five a.m. and ");
+        expect("In the 60s it was at five a.m. and ");
+    }
+
+    @Test public void theNextWordCorrectsTheOneBefore() throws Exception {
+        openText();
+        type("it was form my ");
+        expect("It was from my ");
+        tap(Key.DELETE);
+        expect("It was form my ");
+    }
+
+    @Test public void aWordTakenBackIsNotCorrectedAgain() throws Exception {
+        openText();
+        type("helko ");
+        expect("Hello ");
+        tap(Key.DELETE); // undoes the correction
+        expect("Helko ");
+        tap(Key.DELETE);
+        tap(' ');
+        expect("Helko ");
+    }
+
+    @Test public void forgottenApostropheIsAdded() throws Exception {
+        openText();
+        type("dont ");
+        expect("Don't ");
+    }
+
+    @Test public void aWordAlreadyRightIsOfferedOnce() throws Exception {
+        openText();
+        type("i");
+        until("suggestion", () -> keyboard.strip[1].equals("I"));
+        assertNotEquals("I", keyboard.strip[0]);
+    }
+
+    @Test public void straySpaceIsRepairedAndBackspaceUndoesIt() throws Exception {
+        openText();
+        type("in");
+        Key c = key('c'), space = key(' ');
+        tapAt(c.cx(), space.y + space.h * 0.35f); // aiming at c, too low
+        expect("In ");
+        type("redible ");
+        expect("Incredible ");
+        tap(Key.DELETE);
+        expect("In redible ");
+    }
+
+    @Test public void aNewEndingBelongsToTheWordBeforeIt() throws Exception {
+        openText();
+        type("my taxi ");
+        for (int i = 0; i < 2; i++) tap(Key.DELETE);
+        expect("My tax");
+        type("i ");
+        expect("My taxi "); // alone, it would become "I"
+    }
+
+    @Test public void deletingTheSpaceTakesTheWordBack() throws Exception {
+        openText();
+        type("thank ");
+        tap(Key.DELETE);
+        expect("Thank");
+        until("the word is back", () -> keyboard.strip[1].equals("Thank"));
+        type("s ");
+        expect("Thanks ");
+    }
+
+    @Test public void addressBarsAreCorrectedButNotAddressesNorFieldsAskingForNoSuggestions() throws Exception {
+        int uri = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+        Object[][] cases = { // field, typed, expected
+                {uri, "helko ", "hello "}, // a search in a browser's address bar
+                {uri, "www.helko ", "www.helko "}, // an address
+                {InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, "helko.so ", "helko.so "},
+                {InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, "helko ", "helko "}};
+        for (Object[] c : cases) {
+            open((int) c[0], 0);
+            waitForModel();
+            type((String) c[1]);
+            expect((String) c[2]);
+            close();
+        }
+    }
+
+    // ------------------------------------------------------------ suggestions
+
+    @Test public void suggestionThenCommaFixesSpacing() throws Exception {
+        openText();
+        type("hello");
+        until("suggestion", () -> keyboard.strip[1].equals("Hello"));
+        tapSuggestion(1);
+        expect("Hello ");
+        type(",");
+        expect("Hello, ");
+    }
+
+    @Test public void suggestionReplacesTheLetterStillHeld() throws Exception {
+        openText();
+        type("hell");
+        until("suggestion", () -> keyboard.strip[1].startsWith("He"));
+        String word = keyboard.strip[1];
+        Key o = key('o'), middle = new Key("", 0, null, 1);
+        middle.x = keyboard.getWidth() / 2f;
+        middle.y = 20;
+        long t = SystemClock.uptimeMillis();
+        inject(t, MotionEvent.ACTION_DOWN, o);
+        inject(t, MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, o, middle);
+        inject(t, MotionEvent.ACTION_POINTER_UP | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, o, middle);
+        inject(t, MotionEvent.ACTION_UP, o);
+        expect(word + " ");
+    }
+
+    @Test public void aHeldSuggestionIsForgottenOnlyIfConfirmed() throws Exception {
+        openText();
+        String word = keyboard.strip[1];
+        holdSuggestion(1);
+        until("asks", () -> keyboard.strip[2].equals(app.getString(R.string.delete)));
+        tapSuggestion(0);
+        until("cancelled", () -> keyboard.strip[1].equals(word));
+        holdSuggestion(1);
+        until("asks again", () -> keyboard.strip[2].equals(app.getString(R.string.delete)));
+        tapSuggestion(2);
+        until("forgotten", () -> !keyboard.strip[1].isEmpty() && !Arrays.asList(keyboard.strip).contains(word));
+        expect("");
+    }
+
     // ------------------------------------------------------------ capitals
+
+    @Test public void aNameOrATagIsLeftAsTyped() throws Exception {
+        openText();
+        type("hi ");
+        tap(Key.SYMBOLS);
+        type("@");
+        tap(Key.LETTERS);
+        type("johnd ");
+        tap(Key.SYMBOLS);
+        type("#");
+        tap(Key.LETTERS);
+        type("tbt ");
+        expect("Hi @johnd #tbt ");
+    }
+
+    @Test public void aDigitAtTheEndIsNoSlip() throws Exception {
+        Prefs.store(app).edit().putBoolean(Prefs.NUMBER_ROW, true).commit();
+        openText();
+        type("the co2 ");
+        expect("The co2 ");
+    }
 
     @Test public void capitalsFieldGetsCapitals() throws Exception {
         open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, 0);
+        waitForModel();
+        type("dont ");
+        expect("DON'T ");
+        close();
+        open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0);
         type("hello");
         expect("HELLO");
     }
@@ -116,6 +400,15 @@ public class KeyboardTest extends KeyboardHarness {
         expect("House, how?! Ok:) 1,5 10:30");
     }
 
+    @Test public void apostropheSplitsWords() throws Exception {
+        openText();
+        type("o");
+        Key v = key('v'); // the apostrophe is its long press, as preselected
+        holdAt(v.cx(), v.cy(), 600);
+        type("clock.");
+        expect("O'clock. ");
+    }
+
     // ------------------------------------------------------------ touches
 
     @Test public void fastTypingIsNotLost() throws Exception {
@@ -170,13 +463,26 @@ public class KeyboardTest extends KeyboardHarness {
     @Test public void shownAgainInTheSameFieldItKnowsWhatWasTyped() throws Exception {
         openText();
         type("hello ");
+        hideAndShow();
+        type("world");
+        expect("Hello world");
+    }
+
+    @Test public void shownAgainInALongTextItGoesOnWithTheWordAtItsEnd() throws Exception {
+        openText();
+        String text = "a long text ".repeat(8);
+        instr.runOnMainSync(() -> activity.field.append(text + "hel"));
+        hideAndShow();
+        type("p");
+        expect(text + "help");
+    }
+
+    private void hideAndShow() throws Exception {
         shell("input keyevent 4");
         until("keyboard hidden", () -> !keyboard.isShown());
         InputMethodManager m = app.getSystemService(InputMethodManager.class);
         until("keyboard shown", () -> m.showSoftInput(activity.field, 0) && keyboard.isShown());
         SystemClock.sleep(500); // slide-in animation
-        type("world");
-        expect("Hello world");
     }
 
     @Test public void anAppThatRestartsTheInputDoesNotLoseTheKeyHeld() throws Exception {
@@ -210,6 +516,47 @@ public class KeyboardTest extends KeyboardHarness {
         SystemClock.sleep(300);
         type("no");
         expect("No");
+    }
+
+    @Test public void textPutByTheAppIsTheContext() throws Exception {
+        openText();
+        put("see the ");
+        assertFalse("mid-sentence", keyboard.strip[1].isEmpty() || Character.isUpperCase(keyboard.strip[1].charAt(0)));
+        type("dog ");
+        expect("see the dog ");
+    }
+
+    /**
+     * The system starts the keyboard again after killing it, and tells it where the cursor was
+     * when the field was opened.
+     */
+    @Test public void aKeyboardStartedMidWordKeepsTheWord() {
+        instr.runOnMainSync(() -> {
+            BaseInputConnection ic = new BaseInputConnection(new View(app), true);
+            ic.setComposingText("co", 1);
+            EditorInfo old = new EditorInfo();
+            old.initialSelStart = old.initialSelEnd = 0;
+            Field field = new Field(ic, old, false);
+            field.compose("m");
+            assertEquals("com", ic.getEditable().toString());
+            assertFalse("knows where it is", field.moved(2, 3, 3));
+        });
+    }
+
+    @Test public void anAppThatRestylesItsTextGetsEachWordOnce() throws Exception {
+        open(TEXT, 0, true);
+        waitForModel();
+        type("hello world ");
+        expect("Hello world ");
+        tap(Key.DELETE);
+        expect("Hello world");
+        tap(Key.DELETE);
+        expect("Hello worl");
+        type("d");
+        expect("Hello world");
+        tap(Key.DELETE);
+        tap(Key.DELETE);
+        expect("Hello wor");
     }
 
     @Test public void restartingTheInputKeepsThePage() throws Exception {

@@ -5,15 +5,18 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 
+import java.util.Locale;
+
 /** Immutable snapshot of the settings, and the only place that knows their defaults. */
 final class Prefs {
     /** The names under which the settings are stored on phones: they can never change. */
     static final String THEME = "theme", ACCENT = "accent", LONG_PRESS = "long_press", NUMBER_ROW = "number_row",
             NUMBERS = "numbers", ALT_HINTS = "alt_hints", LARGE_TEXT = "large_text", POPUP = "popup",
-            AUTOCAPS = "autocaps",
+            SUGGESTIONS = "suggestions", AUTOCORRECT = "autocorrect", AUTOCAPS = "autocaps",
             // the released betas gave it this name
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
-            CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound";
+            CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound", LEARN = "learn", LANGS = "langs",
+            CLEAR_STAMP = "clear_stamp";
 
     /** The values of {@link #THEME}, stored too. */
     static final String AUTO = "auto", LIGHT = "light", AMOLED = "amoled", GRAY = "gray", VIOLET = "violet";
@@ -21,10 +24,11 @@ final class Prefs {
     static final int DEFAULT_ACCENT = 0xFF4F8EF7;
 
     final int background, key, special, text, accent, onAccent;
-    final boolean numberRow, altHints, largeText, popup, autocaps, quickPeriod, spaceAfterPunctuation,
-            cursor, vibrate, sound;
+    final boolean numberRow, altHints, largeText, popup, suggestions, autocorrect, autocaps, quickPeriod,
+            spaceAfterPunctuation, cursor, vibrate, sound, learn;
     final int longPress, numbers; // numbers: a Key.NUMBERS_ constant
-    final String chosenTheme, theme; // theme: chosenTheme with AUTO resolved
+    final String langs, chosenTheme, theme; // theme: chosenTheme with AUTO resolved
+    final long clearStamp;
 
     Prefs(Context c) {
         SharedPreferences s = store(c);
@@ -43,12 +47,17 @@ final class Prefs {
         altHints = s.getBoolean(ALT_HINTS, true);
         largeText = s.getBoolean(LARGE_TEXT, false);
         popup = s.getBoolean(POPUP, true);
+        suggestions = s.getBoolean(SUGGESTIONS, true);
+        autocorrect = s.getBoolean(AUTOCORRECT, true);
         autocaps = s.getBoolean(AUTOCAPS, true);
         quickPeriod = s.getBoolean(QUICK_PERIOD, true);
         spaceAfterPunctuation = s.getBoolean(SPACE_AFTER_PUNCTUATION, true);
         cursor = s.getBoolean(CURSOR, true);
         vibrate = s.getBoolean(VIBRATE, true);
         sound = s.getBoolean(SOUND, false);
+        learn = s.getBoolean(LEARN, true);
+        langs = s.getString(LANGS, Locale.getDefault().getLanguage().equals("it") ? "it" : "en");
+        clearStamp = clearStamp(c);
     }
 
     /** Keyboard colours of a theme: background, key, special key, text. */
@@ -64,6 +73,9 @@ final class Prefs {
     static SharedPreferences store(Context c) {
         return c.getSharedPreferences(c.getPackageName() + "_preferences", Context.MODE_PRIVATE);
     }
+
+    /** Changes every time the user asks to clear the typing data. */
+    static long clearStamp(Context c) { return store(c).getLong(CLEAR_STAMP, 0); }
 
     /** "#RRGGBB" to an opaque colour, or null. */
     static Integer parseColor(String s) {

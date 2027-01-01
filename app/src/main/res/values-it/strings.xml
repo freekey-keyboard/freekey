@@ -11,7 +11,12 @@
     <string name="looks">Come appare</string>
     <string name="looks_summary">%1$s · %2$s</string>
     <string name="types">Come scrive</string>
-    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono.</string>
+    <string name="types_summary">Suggerimenti: %1$s · correzione: %2$s</string>
+    <string name="your_data">I tuoi dati</string>
+    <string name="data_summary">%1$s · impara come scrivi: %2$s</string>
+    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice.</string>
+    <string name="yes">sì</string>
+    <string name="no">no</string>
     <string name="colors">Colori</string>
     <string name="theme">Tema</string>
     <string name="accent">Colore accento</string>
@@ -22,6 +27,9 @@
     <string name="large_text">Testo tasti grande</string>
     <string name="popup">Anteprima carattere al tocco</string>
     <string name="while_typing">Mentre scrivi</string>
+    <string name="suggestions">Suggerimenti e predizioni</string>
+    <string name="autocorrect">Correzione automatica</string>
+    <string name="autocorrect_help">Backspace subito dopo annulla la correzione</string>
     <string name="autocaps">Maiuscola automatica</string>
     <string name="quick_period">Doppio spazio inserisce il punto</string>
     <string name="space_after_punctuation">Spazio dopo la punteggiatura</string>
@@ -31,10 +39,21 @@
     <string name="long_press_time">Durata pressione lunga</string>
     <string name="vibration">Vibrazione</string>
     <string name="sound">Suono</string>
+    <string name="dictionary">Dizionario</string>
+    <string name="privacy">Privacy</string>
+    <string name="learn">Impara come scrivo</string>
+    <string name="learn_help">Quello che impara resta sul telefono. Mai nei campi password o in incognito.</string>
+    <string name="clear_learned">Cancella i dati appresi</string>
+    <string name="clear_learned_ask">Cancellare tutte le parole e le abitudini di scrittura apprese? Non si può annullare.</string>
+    <string name="delete">Cancella</string>
+    <string name="deleted">Dati cancellati</string>
+    <string name="delete_failed">Errore: dati non cancellati</string>
     <string name="hex_hint">Esadecimale, es. #4F8EF7</string>
     <string name="hex_wrong">Colore non valido: usa il formato #RRGGBB</string>
     <string name="cancel">Annulla</string>
     <string name="back">Indietro</string>
+    <string name="forgotten">«%1$s» non verrà più suggerita</string>
+    <string name="forget_ask">«%1$s»?</string>
     <string name="key_go">Vai</string>
     <string name="key_search">Cerca</string>
     <string name="key_send">Invia</string>
@@ -45,6 +64,7 @@
         <item>FreeKey</item>
         <item>Aspetto</item>
         <item>Digitazione</item>
+        <item>Lingua e privacy</item>
     </string-array>
 
     <string-array name="themes">
@@ -76,5 +96,17 @@
         <item>Breve\n250 ms</item>
         <item>Normale\n350 ms</item>
         <item>Lunga\n500 ms</item>
+    </string-array>
+
+    <string-array name="languages">
+        <item>Italiano</item>
+        <item>Inglese</item>
+        <item>Italiano + inglese</item>
+    </string-array>
+
+    <string-array name="preview_words">
+        <item>Ciai</item>
+        <item>Ciao</item>
+        <item>Così</item>
     </string-array>
 </resources>

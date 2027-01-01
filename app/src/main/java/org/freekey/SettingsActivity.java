@@ -23,6 +23,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -30,7 +31,7 @@ import java.util.Locale;
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
     static final String PAGE = "page";
-    static final int HOME = 0, LOOK = 1, TYPING = 2;
+    static final int HOME = 0, LOOK = 1, TYPING = 2, DATA = 3;
 
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
 
@@ -39,6 +40,7 @@ public final class SettingsActivity extends MenuActivity {
     private static final int[] ACCENTS =
             {Prefs.DEFAULT_ACCENT, 0xFF9B80F2, 0xFF2A9D8F, 0xFF4F9E4A, 0xFFC28A1E, 0xFFE8685F, 0xFFD868A6};
     private static final String[] LONG_PRESS = {"250", "350", "500"};
+    private static final String[] LANGS = {"it", "en", "it,en"};
 
     private int page;
     private KeyboardView preview;
@@ -47,7 +49,7 @@ public final class SettingsActivity extends MenuActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         int wanted = state != null ? state.getInt(PAGE) : getIntent().getIntExtra(PAGE, HOME);
-        page = wanted >= HOME && wanted <= TYPING ? wanted : HOME; // any app can send the intent
+        page = wanted >= HOME && wanted <= DATA ? wanted : HOME; // any app can send the intent
         build();
     }
 
@@ -86,6 +88,7 @@ public final class SettingsActivity extends MenuActivity {
         switch (page) {
             case LOOK:   look(); break;
             case TYPING: typing(); break;
+            case DATA:   data(); break;
             default:     home();
         }
     }
@@ -104,9 +107,15 @@ public final class SettingsActivity extends MenuActivity {
                 names(R.array.themes)[index(THEMES, prefs.chosenTheme)], color));
 
         kit.label(box, R.string.types);
-        link(kit.card(box), R.drawable.ic_typing, TYPING, null);
+        link(kit.card(box), R.drawable.ic_typing, TYPING,
+                getString(R.string.types_summary, yes(prefs.suggestions), yes(prefs.autocorrect)));
 
-        kit.row(kit.card(box), R.drawable.ic_info, getString(R.string.app_name) + " " + version() + " · GPL-3.0",
+        kit.label(box, R.string.your_data);
+        LinearLayout c = kit.card(box);
+        link(c, R.drawable.ic_privacy, DATA,
+                getString(R.string.data_summary, names(R.array.languages)[index(LANGS, prefs.langs)],
+                        yes(prefs.learn)));
+        kit.row(c, R.drawable.ic_info, getString(R.string.app_name) + " " + version() + " · GPL-3.0",
                 getString(R.string.about), kit.look.text, null);
     }
 
@@ -171,6 +180,8 @@ public final class SettingsActivity extends MenuActivity {
     private void typing() {
         kit.label(box, R.string.while_typing);
         LinearLayout c = kit.card(box);
+        flag(c, Prefs.SUGGESTIONS, R.string.suggestions, 0, prefs.suggestions);
+        flag(c, Prefs.AUTOCORRECT, R.string.autocorrect, R.string.autocorrect_help, prefs.autocorrect);
         flag(c, Prefs.AUTOCAPS, R.string.autocaps, 0, prefs.autocaps);
         flag(c, Prefs.QUICK_PERIOD, R.string.quick_period, 0, prefs.quickPeriod);
         flag(c, Prefs.SPACE_AFTER_PUNCTUATION, R.string.space_after_punctuation, R.string.space_after_punctuation_help,
@@ -183,6 +194,18 @@ public final class SettingsActivity extends MenuActivity {
                 i -> choose(Prefs.LONG_PRESS, LONG_PRESS[i]));
         flag(c, Prefs.VIBRATE, R.string.vibration, 0, prefs.vibrate);
         flag(c, Prefs.SOUND, R.string.sound, 0, prefs.sound);
+    }
+
+    private void data() {
+        kit.label(box, R.string.dictionary);
+        kit.radios(kit.card(box), names(R.array.languages), index(LANGS, prefs.langs),
+                i -> choose(Prefs.LANGS, LANGS[i]));
+        kit.label(box, R.string.privacy);
+        LinearLayout c = kit.card(box);
+        flag(c, Prefs.LEARN, R.string.learn, R.string.learn_help, prefs.learn);
+        kit.row(c, R.drawable.ic_trash, getString(R.string.clear_learned), null, kit.look.bad,
+                () -> confirm(R.string.clear_learned, getString(R.string.clear_learned_ask), R.string.delete,
+                        this::clearTypingData));
     }
 
     // ---------------------------------------------------------------- settings
@@ -204,7 +227,7 @@ public final class SettingsActivity extends MenuActivity {
     }
 
     private void addPreview(LinearLayout parent) {
-        preview = new KeyboardView(this, new NoTyping());
+        preview = new KeyboardView(this, new NoTyping(), new TouchModel());
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         parent.addView(preview, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         refreshPreview();
@@ -212,6 +235,7 @@ public final class SettingsActivity extends MenuActivity {
 
     private void refreshPreview() {
         preview.setPage(Key.PAGE_LETTERS, prefs);
+        preview.setStrip(names(R.array.preview_words));
     }
 
     private void askAccent() {
@@ -222,7 +246,7 @@ public final class SettingsActivity extends MenuActivity {
         field.setSelection(field.length());
         TextView hint = kit.text(sheet, getString(R.string.hex_hint), 14, kit.look.sub, false);
         hint.setPadding(0, kit.dp(12), 0, 0);
-        buttons(d, sheet, android.R.string.ok, () -> {
+        buttons(d, sheet, android.R.string.ok, kit.look.accent, () -> {
             Integer color = Prefs.parseColor(field.getText().toString());
             if (color == null) {
                 hint.setText(R.string.hex_wrong);
@@ -233,6 +257,11 @@ public final class SettingsActivity extends MenuActivity {
             choose(Prefs.ACCENT, hex(color));
         });
         showTyping(d, field);
+    }
+
+    private void clearTypingData() {
+        boolean gone = UserData.clear(this);
+        Toast.makeText(this, gone ? R.string.deleted : R.string.delete_failed, Toast.LENGTH_SHORT).show();
     }
 
     // ---------------------------------------------------------------- activation
@@ -263,6 +292,8 @@ public final class SettingsActivity extends MenuActivity {
         }
     }
 
+    private String yes(boolean b) { return getString(b ? R.string.yes : R.string.no); }
+
     private static String hex(int color) { return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF); }
 
     /** Position of the current accent in ACCENTS, or ACCENTS.length for a custom colour. */
@@ -290,9 +321,10 @@ public final class SettingsActivity extends MenuActivity {
 
     /** The preview reacts to touches, so key pop-ups can be tried, but types nowhere. */
     private final class NoTyping implements KeyboardView.Listener {
-        @Override public void onKey(Key key) { }
+        @Override public void onKey(Key key, float x, float y) { }
         @Override public void onText(String text) { }
         @Override public void onDeleteWord() { }
+        @Override public void onSuggestion(int index, boolean longPress) { }
         @Override public void onCursor(int direction) { }
         @Override public void onSwitchKeyboard() { }
     }

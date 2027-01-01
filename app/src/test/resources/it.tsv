@@ -1,0 +1,42 @@
+# Italian test data: gesture (tap, both: a tap with the Italian and English dictionaries, or again: a tap judged when the next word is known), text before, letters touched, expected word
+tap		perche	perché
+tap		citta	città
+tap		parlo	parlo
+tap		grzie	grazie
+tap		semhra	sembra
+tap		prefizione	predizione
+tap		correzzione	correzione
+tap		correzionne	correzione
+tap		qeusto	questo
+tap		pero	però
+tap		scirvere	scrivere
+tap		tastirea	tastiera
+tap		ragazi	ragazzi
+tap		anocra	ancora
+tap		dommani	domani
+tap		e	e
+tap		a	a
+tap		casa	casa
+tap		cosa	cosa
+tap		se	se
+tap		cmq	cmq
+tap		tvb	tvb
+tap	è 	lamico	l'amico
+tap	un 	po	po'
+tap	vado a 	milano	Milano
+tap		sonoandato	sono andato
+tap	vieni 	connme	con me
+tap	che ora 	e	è
+tap	pane 	e	e
+both		perche	perché
+both	vado a 	milano	Milano
+both	è 	lamico	l'amico
+both		dont	don't
+both		teh	the
+both	un 	po	po'
+both	problema 	dellinquinamento	dell'inquinamento
+both		autocorrezzione	autocorrezione
+both		autocorreziome	autocorrezione
+again		e un	è
+again	pane 	e burro	e
+again	la scuola 	e chiusa	è

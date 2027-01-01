@@ -19,6 +19,14 @@ public class GestureTest extends KeyboardHarness {
         expect("Home");
     }
 
+    @Test public void slidingOnSpaceAtTheEndKeepsTheWord() throws Exception {
+        openText();
+        type("hello");
+        slide(key(' '), 0.4f, 10);
+        tapSuggestion(1);
+        expect("Hello ");
+    }
+
     @Test public void aSentenceStartedFromItsFirstWordHasACapital() throws Exception {
         openText();
         type("home");

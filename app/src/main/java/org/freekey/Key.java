@@ -3,7 +3,7 @@ package org.freekey;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One key. Plain Java (no Android types) so the layout can be unit-tested on the JVM. */
+/** One key. Plain Java (no Android types) so the touch model can be unit-tested on the JVM. */
 final class Key {
     static final int SHIFT = -1, SYMBOLS = -2, LETTERS = -3, ENTER = -4, DELETE = -5, SYMBOLS2 = -6;
     static final int PAGE_LETTERS = 0, PAGE_SYMBOLS = 1, PAGE_SYMBOLS2 = 2;
@@ -127,7 +127,10 @@ final class Key {
         }
     }
 
-    /** The key visually under the point: nearest in its row, so gaps and margins never swallow a tap. */
+    /**
+     * The key visually under the point: nearest in its row, so gaps and margins never swallow a tap. Above
+     * the keys is the first row.
+     */
     static Key keyAt(List<List<Key>> rows, float px, float py) {
         if (rows.isEmpty()) return null;
         Key last = rows.get(rows.size() - 1).get(0);

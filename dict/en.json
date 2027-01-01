@@ -1,0 +1,13 @@
+{
+  "min_known": 20,
+  "min_unknown": 6000,
+  "min_compound": 25,
+  "one_letter": "aio",
+  "drop": [],
+  "truncated": [],
+  "aliases": {},
+  "contractions": ["t", "s", "m", "re", "ve", "ll", "d"],
+  "sure": ["t"],
+  "elided": [],
+  "final_accents": false
+}

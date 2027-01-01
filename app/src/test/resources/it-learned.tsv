@@ -1,0 +1,33 @@
+# What learning must leave as it is. Gestures as in it.tsv, plus learn: the user writes the third column so many times (fourth) after that text;
+# next: the first word proposed, with the Italian dictionary and with both. The lines are one story: what was learned stays.
+next	ma 		non
+next	lui 		è
+next	che ora 		è
+learn	pane 	e	40
+learn	io 	e	40
+learn	casa 	per	40
+learn		non	40
+learn	non 	è	15
+learn		ma	15
+learn	ma 	e	1
+tap	ma 	e	è
+both	ma 	e	è
+tap	lui 	e	è
+both	lui 	e	è
+tap	che ora 	e	è
+both	che ora 	e	è
+tap	pane 	e	e
+both	pane 	e	e
+next	ma 		non
+next	lui 		è
+next	che ora 		è
+learn	ci vediamo al 	gazebo	3
+next	ci vediamo al 		gazebo
+learn	questo 	e	1
+tap	questo 	e	è
+learn	non 	e	1
+tap	non 	e	è
+learn		cosi	1
+tap		cosi	così
+learn	ci 	sara	1
+tap	ci 	sara	sarà

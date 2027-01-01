@@ -79,6 +79,18 @@ abstract class MenuActivity extends Activity {
 
     // ---------------------------------------------------------------- dialogs
 
+    /** Asks before something that cannot be undone. */
+    final void confirm(int title, String question, int ok, Runnable action) {
+        Dialog d = dialog(title);
+        LinearLayout sheet = d.findViewById(android.R.id.custom);
+        kit.text(sheet, question, 16, kit.look.sub, false);
+        buttons(d, sheet, ok, Look.DANGER, () -> {
+            d.dismiss();
+            action.run();
+        });
+        d.show();
+    }
+
     /** An empty sheet with a title; its content goes in the view with id android.R.id.custom. */
     final Dialog dialog(int title) {
         Dialog d = new Dialog(this);
@@ -98,13 +110,13 @@ abstract class MenuActivity extends Activity {
         return d;
     }
 
-    final void buttons(Dialog d, LinearLayout sheet, int ok, Runnable action) {
+    final void buttons(Dialog d, LinearLayout sheet, int ok, int fill, Runnable action) {
         LinearLayout r = kit.flow(sheet, false, 20, 0, 0, 0);
         kit.pill(r, R.string.cancel, kit.look.faint, kit.look.text, 48, d::dismiss)
                 .setLayoutParams(new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
         lp.setMarginStart(kit.dp(8));
-        kit.pill(r, ok, kit.look.accent, Look.on(kit.look.accent), 48, action).setLayoutParams(lp);
+        kit.pill(r, ok, fill, Look.on(fill), 48, action).setLayoutParams(lp);
     }
 
     /** A one-line text field, in the look of the dialogs. */

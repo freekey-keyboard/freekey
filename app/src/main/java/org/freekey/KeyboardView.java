@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.os.Build;
 import android.view.HapticFeedbackConstants;
@@ -15,22 +16,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Draws the keys and turns touches into keys. */
+/** Draws the suggestion strip and the keys, and turns touches into keys. */
 @SuppressLint("ViewConstructor")
 final class KeyboardView extends View {
     interface Listener {
-        void onKey(Key key);
+        void onKey(Key key, float x, float y);
         void onText(String text);
         void onDeleteWord();
+        void onSuggestion(int index, boolean longPress);
         void onCursor(int direction);
         void onSwitchKeyboard();
     }
 
-    private static final int HOLD_DELETE = 400; // ms; the other keys wait as long as the settings say
+    // ms; the other keys wait as long as the settings say
+    private static final int HOLD_SUGGESTION = 600, HOLD_DELETE = 400;
 
     private static final class Press {
         int id;
-        float x;          // where the finger landed
+        float x, y;       // where the finger landed: the only point used to choose the key
         float lastX;      // sliding on the space bar or on delete: where the last step was made
         Key key;
         boolean done;     // already emitted (rollover, delete)
@@ -42,14 +45,16 @@ final class KeyboardView extends View {
     }
 
     private final Listener listener;
+    private final TouchModel touchModel;
     private final AudioManager audio;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float dp = getResources().getDisplayMetrics().density;
-    private final float fullKeyH = 54 * dp; // less where the screen is low
+    private final float stripH = 44 * dp, fullKeyH = 54 * dp; // less where the screen is low
 
     private Prefs prefs;
     private List<List<Key>> rows = new ArrayList<>();
     final List<Key> keys = new ArrayList<>();
+    String[] strip = {"", "", ""};
     private boolean shift, capsLock;
     private String enterLabel = "↵";
     private float keyH;
@@ -58,10 +63,13 @@ final class KeyboardView extends View {
     private int navBar;
 
     private final ArrayList<Press> presses = new ArrayList<>();
+    private int stripPointer = -1, stripCell;
+    private final Runnable stripHeld = this::holdSuggestion;
 
-    KeyboardView(Context c, Listener listener) {
+    KeyboardView(Context c, Listener listener, TouchModel touchModel) {
         super(c);
         this.listener = listener;
+        this.touchModel = touchModel;
         audio = c.getSystemService(AudioManager.class);
     }
 
@@ -76,10 +84,12 @@ final class KeyboardView extends View {
         keys.clear();
         for (List<Key> r : rows) keys.addAll(r);
         layoutKeys();
+        if (page == Key.PAGE_LETTERS) touchModel.setKeys(rows);
         requestLayout();
         invalidate();
     }
 
+    void setStrip(String[] s) { strip = s; invalidate(); }
     void setShift(boolean s, boolean caps) { shift = s; capsLock = caps; invalidate(); }
     void setEnterLabel(String l) { enterLabel = l; invalidate(); }
 
@@ -87,12 +97,12 @@ final class KeyboardView extends View {
 
     /** The keyboard never covers more than three quarters of the screen. */
     private void layoutKeys() {
-        keyH = Math.min(fullKeyH, getResources().getDisplayMetrics().heightPixels * 0.75f / rows.size());
-        Key.layout(rows, 0, getWidth(), 0, keyH);
+        keyH = Math.min(fullKeyH, (getResources().getDisplayMetrics().heightPixels * 0.75f - stripH) / rows.size());
+        Key.layout(rows, 0, getWidth(), stripH, keyH);
     }
 
     @Override protected void onMeasure(int ws, int hs) {
-        setMeasuredDimension(MeasureSpec.getSize(ws), (int) Math.ceil(rows.size() * keyH) + navBar);
+        setMeasuredDimension(MeasureSpec.getSize(ws), (int) Math.ceil(stripH + rows.size() * keyH) + navBar);
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { layoutKeys(); }
@@ -111,6 +121,36 @@ final class KeyboardView extends View {
         return in;
     }
 
+    // ---------------------------------------------------------------- strip
+
+    private float cellW() { return (float) getWidth() / strip.length; }
+
+    /** The suggestion under x. */
+    private int cell(float x) {
+        return Math.max(0, Math.min(strip.length - 1, (int) (x / cellW())));
+    }
+
+    private void stripDown(int id, float x) {
+        removeCallbacks(stripHeld); // of another finger: it would take the cell of this one
+        stripPointer = id;
+        stripCell = cell(x);
+        if (strip[stripCell].isEmpty()) return;
+        // A suggestion replaces the word being typed, with the letter that another finger is still holding.
+        for (Press p : presses) if (p.key.isLetter()) finish(p);
+        postDelayed(stripHeld, HOLD_SUGGESTION);
+    }
+
+    private void holdSuggestion() {
+        stripPointer = -1;
+        listener.onSuggestion(stripCell, true);
+    }
+
+    private void stripUp(float x, float y) {
+        stripPointer = -1;
+        removeCallbacks(stripHeld);
+        if (y < stripH && cell(x) == stripCell) listener.onSuggestion(stripCell, false);
+    }
+
     // ---------------------------------------------------------------- touch
 
     @SuppressLint("ClickableViewAccessibility")
@@ -126,7 +166,7 @@ final class KeyboardView extends View {
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
-                up(id);
+                up(id, e.getX(i), e.getY(i));
                 break;
             case MotionEvent.ACTION_CANCEL:
                 cancelPresses();
@@ -137,12 +177,16 @@ final class KeyboardView extends View {
     }
 
     private void down(int id, float x, float y) {
+        if (y < stripH - 6 * dp) { // aiming at the first row, a finger often lands a little above it
+            stripDown(id, x);
+            return;
+        }
         // Fast typing: a new finger commits the key still held by the previous one, in order.
         emitHeld();
         Key k = Key.keyAt(rows, x, y);
         if (k == null) return;
         Press p = new Press();
-        p.id = id; p.x = p.lastX = x; p.key = k;
+        p.id = id; p.x = p.lastX = x; p.y = y; p.key = k;
         presses.add(p);
         feedback(k.code);
         if (k.code == Key.DELETE) {
@@ -211,7 +255,11 @@ final class KeyboardView extends View {
         }
     }
 
-    private void up(int id) {
+    private void up(int id, float x, float y) {
+        if (id == stripPointer) {
+            stripUp(x, y);
+            return;
+        }
         Press p = find(id);
         if (p == null) return;
         presses.remove(p);
@@ -225,7 +273,7 @@ final class KeyboardView extends View {
     private void emit(Press p) {
         if (p.done) return;
         finish(p);
-        listener.onKey(p.key);
+        listener.onKey(p.key, p.x, p.y);
     }
 
     /** The key has been typed, or never will be. */
@@ -237,6 +285,8 @@ final class KeyboardView extends View {
     void cancelPresses() {
         for (Press p : presses) finish(p);
         presses.clear();
+        stripPointer = -1;
+        removeCallbacks(stripHeld);
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -273,8 +323,27 @@ final class KeyboardView extends View {
     @Override protected void onDraw(Canvas c) {
         c.drawColor(prefs.background);
         paint.setTextAlign(Paint.Align.CENTER);
+        drawStrip(c);
         for (Key k : keys) drawKey(c, k);
         for (Press p : presses) drawPress(c, p);
+    }
+
+    private void drawStrip(Canvas c) {
+        float cellW = cellW(), middle = stripH / 2;
+        for (int i = 0; i < strip.length; i++) {
+            float x = i * cellW, cx = (i + 0.5f) * cellW;
+            paint.setTypeface(i == 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            float room = cellW - 12 * dp, size = 18 * dp;
+            paint.setTextSize(size);
+            // Smaller rather than cut. Hinted widths do not scale exactly, so shrink until it really fits.
+            for (float w; size > 10 * dp && (w = paint.measureText(strip[i])) > room; paint.setTextSize(size))
+                size = Math.max(10 * dp, size * Math.min(0.95f, room / w));
+            text(c, fit(strip[i], room, size), cx, middle, prefs.text, size);
+            if (i == 0) continue;
+            paint.setColor(Look.alpha(prefs.text, 40));
+            c.drawRect(x, stripH * 0.25f, x + dp, stripH * 0.75f, paint);
+        }
+        paint.setTypeface(Typeface.DEFAULT);
     }
 
     private float bigText() { return keyH * (prefs.largeText ? 0.48f : 0.40f); }
@@ -333,5 +402,12 @@ final class KeyboardView extends View {
         paint.setTextSize(size);
         paint.setColor(color);
         c.drawText(s, cx, cy - (paint.ascent() + paint.descent()) / 2, paint);
+    }
+
+    /** The string shortened to the given width. */
+    private String fit(String s, float width, float size) {
+        paint.setTextSize(size);
+        if (paint.measureText(s) <= width) return s;
+        return s.substring(0, paint.breakText(s, true, width - paint.measureText("…"), null)) + "…";
     }
 }
