@@ -18,7 +18,7 @@
 - Comment only the why that the code cannot show.
 
 ## Product
-- No permissions, no network, no runtime dependencies. What is learned never leaves the device.
+- No permissions, no network, no runtime dependencies. What is learned leaves the device only in a backup the user makes.
 - Nothing is learned or suggested in password fields; nothing is learned in incognito.
 - Closed keyboards: clean room, no code, resources or decompiled material. Open ones may lend pieces if their licence allows it in a GPL-3.0 project, with credit in the README.
 - Typing must never wait: slow work stays off the main thread.

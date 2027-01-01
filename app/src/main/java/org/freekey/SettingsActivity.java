@@ -5,15 +5,19 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 import android.app.Dialog;
 import android.app.KeyguardManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,9 +35,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,7 +50,8 @@ import java.util.Map;
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
 public final class SettingsActivity extends MenuActivity {
     static final String PAGE = "page";
-    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5, WORDS = 6;
+    static final int HOME = 0, LOOK = 1, TYPING = 2, HITBOX = 3, DATA = 4, SIZE = 5, WORDS = 6, BACKUP = 7;
+    private static final int EXPORT = UNLOCK + 1, IMPORT = UNLOCK + 2;
 
     private static final int TO_ENABLE = 0, TO_CHOOSE = 1, IN_USE = 2;
 
@@ -52,6 +62,8 @@ public final class SettingsActivity extends MenuActivity {
     private static final String[] LONG_PRESS = {"250", "350", "500"};
     private static final String[] HITBOXES = {"0", "40", "70", "100", "130"};
     private static final String[] LANGS = {"it", "en", "it,en"};
+
+    private static final int MAX_FILE = 16 << 20; // a backup is a few MB at most
 
     private int page;
     private KeyboardView preview;
@@ -64,7 +76,7 @@ public final class SettingsActivity extends MenuActivity {
         // the trial field stays above the keyboard
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         int wanted = state != null ? state.getInt(PAGE) : getIntent().getIntExtra(PAGE, HOME);
-        page = wanted >= HOME && wanted <= WORDS ? wanted : HOME; // any app can send the intent
+        page = wanted >= HOME && wanted <= BACKUP ? wanted : HOME; // any app can send the intent
         unlocked = state != null && state.getBoolean("unlocked");
         build();
         if (page == WORDS && !unlocked && state == null) askUnlock();
@@ -89,15 +101,26 @@ public final class SettingsActivity extends MenuActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != UNLOCK || result != RESULT_OK) return;
-        unlocked = true;
-        if (page == WORDS) build();
+        if (result != RESULT_OK) return;
+        if (request == EXPORT && data != null) new BackupDialog(this, data.getData(), null).show();
+        else if (request == IMPORT && data != null) readBackup(data.getData());
+        else if (request == UNLOCK && page == BACKUP) pickBackup(Intent.ACTION_CREATE_DOCUMENT, EXPORT);
+        else if (request == UNLOCK) {
+            unlocked = true;
+            if (page == WORDS) build();
+        }
     }
 
     /** The clipboard history may have been turned on or off. */
     @Override protected void onRestart() {
         super.onRestart();
         if (page == HOME) build();
+    }
+
+    /** A turned screen keeps the open dialog, and with it the password being typed and the file it is for. */
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        build();
     }
 
     /** Covers both coming back from the system settings and closing the keyboard picker, which is only a dialog. */
@@ -143,6 +166,7 @@ public final class SettingsActivity extends MenuActivity {
             case TYPING: typing(); break;
             case HITBOX: hitbox(); break;
             case DATA:   data(); break;
+            case BACKUP: backup(); break;
             case SIZE:   size(root); break;
             case WORDS:
                 if (unlocked) words(root);
@@ -220,6 +244,7 @@ public final class SettingsActivity extends MenuActivity {
                 getString(R.string.data_summary, names(R.array.languages)[index(LANGS, prefs.langs)],
                         yes(prefs.learn)));
         link(c, R.drawable.ic_words, WORDS, getString(R.string.words_summary));
+        link(c, R.drawable.ic_backup, BACKUP, getString(R.string.backup_summary));
         kit.link(c, R.drawable.ic_clips, getString(R.string.clipboard),
                 getString(Prefs.clips(this) ? R.string.clips_on : R.string.clips_off),
                 () -> startActivity(new Intent(this, ClipsActivity.class)));
@@ -357,6 +382,61 @@ public final class SettingsActivity extends MenuActivity {
                         this::clearTypingData));
     }
 
+    private void backup() {
+        LinearLayout b = kit.card(box);
+        kit.row(b, 0, getString(R.string.backup_save), getString(R.string.backup_save_summary), kit.look.text, () -> {
+            if (!unlock(title(BACKUP), getString(R.string.backup_unlock_reason)))
+                pickBackup(Intent.ACTION_CREATE_DOCUMENT, EXPORT);
+        });
+        kit.row(b, 0, getString(R.string.backup_restore), getString(R.string.backup_restore_summary), kit.look.text,
+                () -> pickBackup(Intent.ACTION_OPEN_DOCUMENT, IMPORT));
+    }
+
+    /** The system's file picker: no permission, and the file may be anywhere, even in the cloud. */
+    private void pickBackup(String action, int request) {
+        Intent i = new Intent(action).addCategory(Intent.CATEGORY_OPENABLE);
+        if (request == EXPORT) i.setType("application/octet-stream")
+                .putExtra(Intent.EXTRA_TITLE,
+                        "FreeKey-" + new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date()) + ".backup");
+        else i.setType("*/*"); // the type a cloud gives a file is anybody's guess
+        try {
+            startActivityForResult(i, request);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void readBackup(Uri uri) {
+        new Thread(() -> {
+            byte[] file;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("no stream for the backup");
+                file = read(in);
+            } catch (IOException | RuntimeException e) {
+                Log.e("FreeKey", "cannot read the backup", e);
+                file = null;
+            }
+            byte[] read = file;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (read == null) Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show();
+                else if (!Backup.isBackup(read)) Toast.makeText(this, R.string.backup_not, Toast.LENGTH_LONG).show();
+                else new BackupDialog(this, uri, read).show();
+            });
+        }).start();
+    }
+
+    /** All of a stream. The user may choose any file as a backup, however large. */
+    private static byte[] read(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n; (n = in.read(buf)) > 0; ) {
+            out.write(buf, 0, n);
+            if (out.size() > MAX_FILE) throw new IOException("too large");
+        }
+        return out.toByteArray();
+    }
+
     /** Thousands of words are possible: only the rows on screen are made. */
     private void words(LinearLayout root) {
         kit.note(kit.card(box), R.string.words_help);
@@ -406,6 +486,12 @@ public final class SettingsActivity extends MenuActivity {
     /** The keyboard reads the settings when it starts on a field. */
     private void restartTrial() { if (trial != null) getSystemService(InputMethodManager.class).restartInput(trial); }
 
+    /** All the settings have been replaced. */
+    void reload() {
+        build();
+        restartTrial();
+    }
+
     private void choose(String key, String value) {
         edit().putString(key, value).apply();
         build();
@@ -426,7 +512,7 @@ public final class SettingsActivity extends MenuActivity {
     private void askAccent() {
         Dialog d = dialog(R.string.accent);
         LinearLayout sheet = d.findViewById(android.R.id.custom);
-        EditText field = field(sheet, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText field = field(sheet, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0);
         field.setText(hex(prefs.accent));
         field.setSelection(field.length());
         TextView hint = kit.text(sheet, getString(R.string.hex_hint), 14, kit.look.sub, false);

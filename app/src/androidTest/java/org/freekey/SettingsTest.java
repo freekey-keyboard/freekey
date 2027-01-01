@@ -137,6 +137,12 @@ public class SettingsTest {
         assertTrue(Prefs.emoji(app, Prefs.EMOJI_TONES).isEmpty());
     }
 
+    @Test public void backupHasItsOwnPage() {
+        click(page(SettingsActivity.BACKUP));
+        assertNotNull(text(app.getString(R.string.backup_save)));
+        assertNotNull(text(app.getString(R.string.backup_restore)));
+    }
+
     @Test public void anUnknownPageOpensTheHome() {
         SettingsActivity other = (SettingsActivity) instr.startActivitySync(new Intent(app, SettingsActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)

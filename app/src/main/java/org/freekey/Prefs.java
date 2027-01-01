@@ -12,7 +12,7 @@ import java.util.Locale;
 
 /** Immutable snapshot of the settings, and the only place that knows their defaults. */
 final class Prefs {
-    /** The names under which the settings are stored on phones: they can never change. */
+    /** The names under which the settings are stored, on phones and in backups: they can never change. */
     static final String THEME = "theme", ACCENT = "accent", HITBOX = "hitbox", SHOW_HITBOX = "show_hitbox",
             LONG_PRESS = "long_press", NUMBER_ROW = "number_row", NUMBERS = "numbers", ALT_HINTS = "alt_hints",
             LARGE_TEXT = "large_text", POPUP = "popup", SUGGESTIONS = "suggestions", AUTOCORRECT = "autocorrect",
@@ -101,6 +101,13 @@ final class Prefs {
         store(c).edit().putString(HEIGHT + o, String.valueOf(Math.round(height * 100)))
                 .putFloat(LEFT + o, left).putFloat(RIGHT + o, right).putFloat(LIFT + o, lift).apply();
     }
+
+    /**
+     * Settings of this phone, left as they are by a backup: the sizes fit its screen, and the history
+     * is only turned on by hand.
+     */
+    static final List<String> HERE = Arrays.asList(CLEAR_STAMP, CLIPS,
+            HEIGHT, HEIGHT + LANDSCAPE, LEFT, LEFT + LANDSCAPE, RIGHT, RIGHT + LANDSCAPE, LIFT, LIFT + LANDSCAPE);
 
     /** Changes every time the user asks to clear the typing data. */
     static long clearStamp(Context c) { return store(c).getLong(CLEAR_STAMP, 0); }

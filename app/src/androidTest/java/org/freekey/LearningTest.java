@@ -17,7 +17,10 @@ import android.widget.TextView;
 
 import org.junit.Test;
 
-/** What the keyboard learns and stores, what it must not, and how the user sees it and forgets it. */
+import java.io.File;
+import java.io.IOException;
+
+/** What the keyboard learns and stores, what it must not, and how the user sees it, forgets it and backs it up. */
 public class LearningTest extends KeyboardHarness {
     // ------------------------------------------------------------ privacy
 
@@ -235,12 +238,66 @@ public class LearningTest extends KeyboardHarness {
         }
     }
 
+    // ------------------------------------------------------------ backup
+
+    @Test public void aBackupCarriesSettingsAndWordsButNotThisPhonesOwn() throws Exception {
+        openText();
+        type("zorbex wuxjat ");
+        closeAndSave("wuxjat");
+        Prefs.store(app).edit().putString("theme", "violet").putString("height", "120").commit();
+        String backup = Backup.open(Backup.seal(UserData.backup(app), "correct horse", 1000), "correct horse");
+        long stamp = Prefs.clearStamp(app);
+        Prefs.store(app).edit().putString("theme", "light").putString("height", "90").putBoolean("clips", true)
+                .commit();
+        openText();
+        type("plimfo ");
+        closeAndSave("plimfo");
+
+        UserData.restore(app, backup);
+        assertEquals("violet", new Prefs(app).chosenTheme);
+        assertEquals("90", Prefs.store(app).getString("height", null));
+        assertTrue(Prefs.clips(app));
+        assertNotEquals(stamp, Prefs.clearStamp(app));
+        openText(); // the running keyboard drops what it had learned since, instead of writing it over the backup
+        type("hello world ");
+        closeAndSave("hello");
+        assertTrue(saved().contains("wuxjat"));
+        assertFalse(saved().contains("plimfo"));
+    }
+
+    @Test public void aBackupWithASettingThatCannotBeReadChangesNothing() throws Exception {
+        String words = "FREEKEY1\nu\tzorbex\t3\n";
+        SafeFile.write(UserData.file(app), words);
+        Prefs.store(app).edit().putString("theme", "violet").commit();
+        String broken = "p\tb\ttheme\ttrue\np\tb\tswipe\tfalse\nFREEKEY1\nu\tplimfo\t3\n"; // a theme is a text
+        assertThrows(IOException.class, () -> UserData.restore(app, broken));
+        assertEquals("violet", new Prefs(app).chosenTheme);
+        assertTrue(new Prefs(app).swipe);
+        assertEquals(words, saved());
+    }
+
+    @Test public void aBackupWhoseWordsCannotBeWrittenChangesNothing() throws Exception {
+        File words = UserData.file(app), inside = new File(words, "in the way");
+        words.delete();
+        assertTrue(words.mkdir() && inside.createNewFile());
+        try {
+            Prefs.store(app).edit().putString("theme", "violet").commit();
+            String backup = "p\ts\ttheme\tlight\nFREEKEY1\nu\tplimfo\t3\n";
+            assertThrows(IOException.class, () -> UserData.restore(app, backup));
+            assertEquals("violet", new Prefs(app).chosenTheme);
+        } finally {
+            assertTrue(inside.delete() && words.delete());
+        }
+    }
+
     // ------------------------------------------------------------ helpers
 
-    /** Closes the field and waits until what was learned is on the disk. */
-    private void closeAndSave() throws Exception {
+    private void closeAndSave() throws Exception { closeAndSave(""); }
+
+    /** Closes the field and waits until what was learned, with this in it, is on the disk. */
+    private void closeAndSave(String learned) throws Exception {
         close();
-        until("model saved", () -> UserData.file(app).exists());
+        until("model saved", () -> UserData.file(app).exists() && saved().contains(learned));
     }
 
     private String saved() throws Exception {

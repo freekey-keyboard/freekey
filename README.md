@@ -24,6 +24,7 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 - **Clipboard**: encrypted history, protected by your screen lock.
 - **Autofill**: suggestions from your password manager (Android 11+).
 - **Themes**: colours, size, number row.
+- **Backup**: settings and dictionary in a password protected file.
 
 ## Privacy
 

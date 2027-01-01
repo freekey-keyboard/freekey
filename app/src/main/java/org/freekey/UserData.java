@@ -1,6 +1,7 @@
 package org.freekey;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Log;
 
 import java.io.File;
@@ -10,10 +11,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** What is learned from the typing: its file and the copy in memory. */
+/** What is learned from the typing: its file, the copy in memory, and the backup that carries it with the settings. */
 final class UserData {
     private static final String TAG = "FreeKey"; // never log typed text
 
@@ -69,7 +72,7 @@ final class UserData {
 
     /** Saves the words as the settings changed them, without the keyboard. */
     static void save(Context c, LanguageModel m) {
-        long stamp = Prefs.clearStamp(c); // before the words: clearing in between makes them stale
+        long stamp = Prefs.clearStamp(c); // before the words: a restore in between makes them stale
         String data = m.snapshot();
         DISK.execute(() -> {
             synchronized (FILE) {
@@ -93,6 +96,7 @@ final class UserData {
         }
     }
 
+    /** Waits for a restore to end: its stamp comes before its words, and the old ones must not be taken for them. */
     static String read(Context c) {
         StringBuilder user = new StringBuilder();
         synchronized (FILE) {
@@ -120,5 +124,52 @@ final class UserData {
                     .remove(Prefs.RECENT_EMOJI).remove(Prefs.EMOJI_TONES).commit();
             return SafeFile.delete(file(c)) && stamped;
         }
+    }
+
+    /** What a backup carries: the settings that are not this phone's, and the learned words. */
+    static String backup(Context c) throws IOException {
+        Map<String, Object> settings = new TreeMap<>(Prefs.store(c).getAll());
+        settings.keySet().removeAll(Prefs.HERE);
+        synchronized (FILE) {
+            String words = read(c);
+            if (unreadable) throw new IOException("learned words not read");
+            return Backup.pack(settings, words);
+        }
+    }
+
+    /** Puts a backup in place of the settings and the learned words; a running keyboard reloads them. */
+    static void restore(Context c, String plain) throws IOException {
+        SharedPreferences store = Prefs.store(c);
+        Map<String, ?> old = store.getAll();
+        synchronized (FILE) {
+            // Stamp first, as when clearing: a running keyboard drops its copy instead of writing it over these words.
+            if (!put(store, Backup.settings(plain), System.currentTimeMillis()))
+                throw new IOException("settings not written");
+            try {
+                new Prefs(c); // with a value this version cannot read the keyboard would never start
+                String words = Backup.words(plain);
+                if (!words.isEmpty()) SafeFile.write(file(c), words);
+                else if (!SafeFile.delete(file(c))) throw new IOException("learned words not deleted");
+                unreadable = false;
+            } catch (IOException | RuntimeException e) {
+                put(store, old, System.currentTimeMillis());
+                throw new IOException("backup not restored", e);
+            }
+        }
+    }
+
+    /** All the settings that are not this phone's become these, at once. */
+    private static boolean put(SharedPreferences store, Map<String, ?> settings, long stamp) {
+        SharedPreferences.Editor e = store.edit();
+        for (String k : store.getAll().keySet()) if (!Prefs.HERE.contains(k)) e.remove(k);
+        for (Map.Entry<String, ?> s : settings.entrySet()) {
+            Object v = s.getValue();
+            if (Prefs.HERE.contains(s.getKey())) continue;
+            if (v instanceof String) e.putString(s.getKey(), (String) v);
+            else if (v instanceof Boolean) e.putBoolean(s.getKey(), (Boolean) v);
+            else if (v instanceof Float) e.putFloat(s.getKey(), (Float) v);
+            else if (v instanceof Long) e.putLong(s.getKey(), (Long) v);
+        }
+        return e.putLong(Prefs.CLEAR_STAMP, stamp).commit();
     }
 }

@@ -151,10 +151,12 @@ abstract class MenuActivity extends Activity {
         kit.pill(r, ok, fill, Look.on(fill), 48, action).setLayoutParams(lp);
     }
 
-    /** A one-line text field, in the look of the dialogs. */
-    final EditText field(LinearLayout sheet, int inputType) {
+    /** A one-line text field, in the look of the dialogs. No hint: 0. */
+    final EditText field(LinearLayout sheet, int inputType, int hint) {
         EditText f = new EditText(this);
         f.setTextColor(kit.look.text);
+        f.setHintTextColor(kit.look.sub);
+        if (hint != 0) f.setHint(hint);
         f.setTextSize(18);
         f.setSingleLine();
         f.setInputType(inputType);

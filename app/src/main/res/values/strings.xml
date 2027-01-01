@@ -104,6 +104,23 @@
     <string name="no_words">No words yet. The words you type with FreeKey that the dictionary lacks will appear here.</string>
     <string name="removed_word">Removed from the suggestions</string>
     <string name="restore">Restore</string>
+    <string name="save">Save</string>
+    <string name="backup_summary">Save or restore your settings and learned words</string>
+    <string name="backup_save">Save a backup</string>
+    <string name="backup_save_summary">Settings and learned words, in a file protected by a password</string>
+    <string name="backup_restore">Restore a backup</string>
+    <string name="backup_restore_summary">Replaces the settings and learned words on this phone</string>
+    <string name="backup_unlock_reason">Unlock to save the backup</string>
+    <string name="backup_password">Password</string>
+    <string name="backup_password_again">Repeat the password</string>
+    <string name="backup_password_help">At least 8 characters. If you forget it, the backup cannot be opened.</string>
+    <string name="backup_password_short">Too short: at least 8 characters</string>
+    <string name="backup_password_differ">The passwords do not match</string>
+    <string name="backup_restore_ask">The settings and learned words on this phone will be replaced with those in the backup. The keyboard size stays as it is.</string>
+    <string name="backup_wrong">Wrong password, or the file is damaged</string>
+    <string name="backup_not">This file is not a FreeKey backup</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_restored">Backup restored</string>
     <string name="forget">Delete from the learned words</string>
     <string name="suggest_again">Suggest again</string>
     <string name="restore_ask">Suggest “%1$s” again?</string>
@@ -136,6 +153,7 @@
         <item>Language and privacy</item>
         <item>Size and position</item>
         <item>Personal dictionary</item>
+        <item>Backup</item>
     </string-array>
 
     <string-array name="themes">
