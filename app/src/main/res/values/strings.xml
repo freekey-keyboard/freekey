@@ -110,4 +110,10 @@
         <item>Hello</item>
         <item>Help</item>
     </string-array>
+
+    <string-array name="tools">
+        <item>Paste</item>
+        <item>Theme</item>
+        <item>Settings</item>
+    </string-array>
 </resources>

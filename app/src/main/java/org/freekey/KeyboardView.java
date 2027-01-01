@@ -5,8 +5,10 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.os.Build;
+import android.util.SparseArray;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -26,8 +28,11 @@ final class KeyboardView extends View {
         void onSuggestion(int index, boolean longPress);
         void onCursor(int direction);
         void onSwitchKeyboard();
+        void onTool(int tool); // one of the TOOL_ constants
     }
 
+    static final int TOOL_PASTE = 0, TOOL_THEME = 1, TOOL_SETTINGS = 2;
+    private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_look, R.drawable.ic_settings};
     // ms; the other keys wait as long as the settings say
     private static final int HOLD_SUGGESTION = 600, HOLD_DELETE = 400;
 
@@ -48,6 +53,8 @@ final class KeyboardView extends View {
     private final TouchModel touchModel;
     private final AudioManager audio;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final String[] toolNames = getResources().getStringArray(R.array.tools);
+    private final SparseArray<Drawable> icons = new SparseArray<>();
     private final float dp = getResources().getDisplayMetrics().density;
     private final float stripH = 44 * dp, fullKeyH = 54 * dp; // less where the screen is low
 
@@ -55,6 +62,7 @@ final class KeyboardView extends View {
     private List<List<Key>> rows = new ArrayList<>();
     final List<Key> keys = new ArrayList<>();
     String[] strip = {"", "", ""};
+    private boolean tools; // the strip shows the toolbar instead of the suggestions
     private boolean shift, capsLock;
     private String enterLabel = "↵";
     private float keyH;
@@ -63,6 +71,8 @@ final class KeyboardView extends View {
     private int navBar;
 
     private final ArrayList<Press> presses = new ArrayList<>();
+    // Where a finger can land on the strip: on a cell, counted from 0, or on the square button before them
+    private static final int TOOLS_BUTTON = -1;
     private int stripPointer = -1, stripCell;
     private final Runnable stripHeld = this::holdSuggestion;
 
@@ -90,6 +100,7 @@ final class KeyboardView extends View {
     }
 
     void setStrip(String[] s) { strip = s; invalidate(); }
+    void setTools(boolean on) { tools = on; invalidate(); }
     void setShift(boolean s, boolean caps) { shift = s; capsLock = caps; invalidate(); }
     void setEnterLabel(String l) { enterLabel = l; invalidate(); }
 
@@ -123,18 +134,20 @@ final class KeyboardView extends View {
 
     // ---------------------------------------------------------------- strip
 
-    private float cellW() { return (float) getWidth() / strip.length; }
+    private int cellCount() { return tools ? toolNames.length : strip.length; }
+    private float cellW() { return (getWidth() - stripH) / cellCount(); }
 
-    /** The suggestion under x. */
+    /** The cell under x, or the button that opens the toolbar. */
     private int cell(float x) {
-        return Math.max(0, Math.min(strip.length - 1, (int) (x / cellW())));
+        if (x < stripH) return TOOLS_BUTTON;
+        return Math.min(cellCount() - 1, (int) ((x - stripH) / cellW()));
     }
 
     private void stripDown(int id, float x) {
         removeCallbacks(stripHeld); // of another finger: it would take the cell of this one
         stripPointer = id;
         stripCell = cell(x);
-        if (strip[stripCell].isEmpty()) return;
+        if (tools || stripCell < 0 || strip[stripCell].isEmpty()) return;
         // A suggestion replaces the word being typed, with the letter that another finger is still holding.
         for (Press p : presses) if (p.key.isLetter()) finish(p);
         postDelayed(stripHeld, HOLD_SUGGESTION);
@@ -148,7 +161,15 @@ final class KeyboardView extends View {
     private void stripUp(float x, float y) {
         stripPointer = -1;
         removeCallbacks(stripHeld);
-        if (y < stripH && cell(x) == stripCell) listener.onSuggestion(stripCell, false);
+        if (y >= stripH || cell(x) != stripCell) return;
+        if (stripCell == TOOLS_BUTTON) {
+            setTools(!tools);
+        } else if (tools) {
+            setTools(false);
+            listener.onTool(stripCell);
+        } else {
+            listener.onSuggestion(stripCell, false);
+        }
     }
 
     // ---------------------------------------------------------------- touch
@@ -330,18 +351,25 @@ final class KeyboardView extends View {
 
     private void drawStrip(Canvas c) {
         float cellW = cellW(), middle = stripH / 2;
-        for (int i = 0; i < strip.length; i++) {
-            float x = i * cellW, cx = (i + 0.5f) * cellW;
-            paint.setTypeface(i == 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            float room = cellW - 12 * dp, size = 18 * dp;
-            paint.setTextSize(size);
-            // Smaller rather than cut. Hinted widths do not scale exactly, so shrink until it really fits.
-            for (float w; size > 10 * dp && (w = paint.measureText(strip[i])) > room; paint.setTextSize(size))
-                size = Math.max(10 * dp, size * Math.min(0.95f, room / w));
-            text(c, fit(strip[i], room, size), cx, middle, prefs.text, size);
-            if (i == 0) continue;
-            paint.setColor(Look.alpha(prefs.text, 40));
-            c.drawRect(x, stripH * 0.25f, x + dp, stripH * 0.75f, paint);
+        icon(c, tools ? R.drawable.ic_close : R.drawable.ic_tools, middle, middle, Look.alpha(prefs.text, 200));
+        for (int i = 0; i < cellCount(); i++) {
+            float x = stripH + i * cellW, cx = stripH + (i + 0.5f) * cellW;
+            if (tools) {
+                boolean label = cellW >= 48 * dp; // else there is room for the icons only
+                icon(c, TOOL_ICONS[i], cx, label ? 16 * dp : middle, prefs.text);
+                if (label) text(c, fit(toolNames[i], cellW - 2 * dp, 10.5f * dp), cx, 35 * dp, prefs.text, 10.5f * dp);
+            } else {
+                paint.setTypeface(i == 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                float room = cellW - 12 * dp, size = 18 * dp;
+                paint.setTextSize(size);
+                // Smaller rather than cut. Hinted widths do not scale exactly, so shrink until it really fits.
+                for (float w; size > 10 * dp && (w = paint.measureText(strip[i])) > room; paint.setTextSize(size))
+                    size = Math.max(10 * dp, size * Math.min(0.95f, room / w));
+                text(c, fit(strip[i], room, size), cx, middle, prefs.text, size);
+                if (i == 0) continue;
+                paint.setColor(Look.alpha(prefs.text, 40));
+                c.drawRect(x, stripH * 0.25f, x + dp, stripH * 0.75f, paint);
+            }
         }
         paint.setTypeface(Typeface.DEFAULT);
     }
@@ -396,6 +424,15 @@ final class KeyboardView extends View {
         float pad = 2.5f * dp;
         paint.setColor(color);
         c.drawRoundRect(x + pad, y + pad, x + w - pad, y + h - pad, 6 * dp, 6 * dp, paint);
+    }
+
+    private void icon(Canvas c, int res, float cx, float cy, int color) {
+        Drawable d = icons.get(res);
+        if (d == null) icons.put(res, d = getContext().getDrawable(res).mutate());
+        int half = (int) (11 * dp);
+        d.setTint(color);
+        d.setBounds((int) cx - half, (int) cy - half, (int) cx + half, (int) cy + half);
+        d.draw(c);
     }
 
     private void text(Canvas c, String s, float cx, float cy, int color, float size) {

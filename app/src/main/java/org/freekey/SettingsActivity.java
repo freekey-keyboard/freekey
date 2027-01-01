@@ -327,5 +327,6 @@ public final class SettingsActivity extends MenuActivity {
         @Override public void onSuggestion(int index, boolean longPress) { }
         @Override public void onCursor(int direction) { }
         @Override public void onSwitchKeyboard() { }
+        @Override public void onTool(int tool) { }
     }
 }

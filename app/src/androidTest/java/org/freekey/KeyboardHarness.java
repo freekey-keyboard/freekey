@@ -152,7 +152,16 @@ abstract class KeyboardHarness {
     void holdSuggestion(int i) { holdAt(suggestionX(i), 20, 800); }
 
     /** The middle of a suggestion. */
-    private float suggestionX(int i) { return (i + 0.5f) * keyboard.getWidth() / 3; }
+    private float suggestionX(int i) { return 44 * dp + (i + 0.5f) * (keyboard.getWidth() - 44 * dp) / 3; }
+
+    /** Opens the toolbar and taps one of its three buttons. */
+    void openTool(int tool) throws Exception {
+        float button = 44 * dp, cell = (keyboard.getWidth() - button) / 3;
+        for (float x : new float[]{button / 2, button + (tool + 0.5f) * cell}) {
+            tapAt(x, button / 2);
+            instr.waitForIdleSync();
+        }
+    }
 
     // ------------------------------------------------------------ touches
 

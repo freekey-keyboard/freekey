@@ -1,5 +1,8 @@
 package org.freekey;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Handler;
@@ -137,6 +140,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         if (!sameKind) capsLock = caps && (type & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0;
         if (!restarting) view.cancelPresses();
         showPage(sameKind ? view.page : numeric ? Key.PAGE_SYMBOLS : Key.PAGE_LETTERS);
+        view.setTools(false);
         view.setEnterLabel(enterLabel());
         Window w = getWindow().getWindow();
         boolean light = prefs.theme.equals(Prefs.LIGHT);
@@ -470,6 +474,38 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onSwitchKeyboard() {
         getSystemService(InputMethodManager.class).showInputMethodPicker();
+    }
+
+    /** The text in the clipboard, or null. */
+    private CharSequence copied() {
+        ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+        return clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+    }
+
+    @Override public void onTool(int tool) {
+        switch (tool) {
+            case KeyboardView.TOOL_PASTE:
+                InputConnection ic = getCurrentInputConnection();
+                if (ic == null) return;
+                forget();
+                refresh();
+                if (info.inputType != InputType.TYPE_NULL) ic.performContextMenuAction(android.R.id.paste);
+                else { // a terminal has no menu
+                    CharSequence copied = copied();
+                    if (copied != null) ic.commitText(copied, 1);
+                }
+                break;
+            case KeyboardView.TOOL_THEME:
+                open(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.PAGE, SettingsActivity.LOOK));
+                break;
+            case KeyboardView.TOOL_SETTINGS:
+                open(new Intent(this, SettingsActivity.class));
+                break;
+        }
+    }
+
+    private void open(Intent i) {
+        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     // ---------------------------------------------------------------- suggestions

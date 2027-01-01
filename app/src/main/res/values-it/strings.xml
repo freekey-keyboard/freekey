@@ -109,4 +109,10 @@
         <item>Ciao</item>
         <item>Così</item>
     </string-array>
+
+    <string-array name="tools">
+        <item>Incolla</item>
+        <item>Tema</item>
+        <item>Impostazioni</item>
+    </string-array>
 </resources>
