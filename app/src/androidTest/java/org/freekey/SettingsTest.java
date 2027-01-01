@@ -1,0 +1,106 @@
+package org.freekey;
+
+import static org.junit.Assert.*;
+
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.Intent;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.TextView;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.util.ArrayList;
+import java.util.function.Predicate;
+
+/** Drives the menus and checks what they store. */
+@RunWith(AndroidJUnit4.class)
+public class SettingsTest {
+    private final Instrumentation instr = InstrumentationRegistry.getInstrumentation();
+    private final Context app = instr.getTargetContext();
+    private SettingsActivity activity;
+
+    @Before public void setUp() {
+        Prefs.store(app).edit().clear().commit();
+        activity = (SettingsActivity) instr.startActivitySync(
+                new Intent(app, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        instr.waitForIdleSync();
+    }
+
+    @After public void tearDown() {
+        instr.runOnMainSync(activity::finish);
+        Prefs.store(app).edit().clear().commit();
+    }
+
+    @Test public void switchesAreStoredAndAnnounced() {
+        click(page(SettingsActivity.TYPING));
+        assertTrue(checked(app.getString(R.string.autocaps)));
+        click(app.getString(R.string.autocaps));
+        assertFalse(new Prefs(app).autocaps);
+        assertFalse(checked(app.getString(R.string.autocaps)));
+    }
+
+    @Test public void everyChoiceIsStored() {
+        click(page(SettingsActivity.TYPING));
+        click(name(R.array.long_press, 2));
+        Prefs p = new Prefs(app);
+        assertEquals(500, p.longPress);
+    }
+
+    @Test public void anUnknownPageOpensTheHome() {
+        SettingsActivity other = (SettingsActivity) instr.startActivitySync(new Intent(app, SettingsActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                .putExtra(SettingsActivity.PAGE, 99));
+        instr.waitForIdleSync();
+        ArrayList<View> found = new ArrayList<>();
+        instr.runOnMainSync(() -> {
+            other.getWindow().getDecorView()
+                    .findViewsWithText(found, page(SettingsActivity.TYPING), View.FIND_VIEWS_WITH_TEXT);
+            other.finish();
+        });
+        assertFalse(found.isEmpty());
+    }
+
+    // ------------------------------------------------------------ harness
+
+    private String name(int array, int i) { return app.getResources().getStringArray(array)[i]; }
+
+    private String page(int page) { return name(R.array.pages, page); }
+
+    private void click(String label) {
+        instr.runOnMainSync(row(label)::performClick);
+        instr.waitForIdleSync();
+    }
+
+    /** What a screen reader is told about the row or tile with this label. */
+    private boolean checked(String label) {
+        AccessibilityNodeInfo info = row(label).createAccessibilityNodeInfo();
+        assertTrue(info.isCheckable());
+        return info.isChecked();
+    }
+
+    /** The clickable row, tile or button with this label. */
+    private View row(String label) {
+        View v = text(label);
+        assertNotNull("not on screen: " + label, v);
+        while (!v.hasOnClickListeners()) v = (View) v.getParent();
+        return v;
+    }
+
+    private View text(String s) {
+        return find(v -> v instanceof TextView && s.contentEquals(((TextView) v).getText()));
+    }
+
+    private View find(Predicate<View> p) {
+        View[] found = {null};
+        instr.runOnMainSync(() -> found[0] = Screen.find(p));
+        return found[0];
+    }
+}

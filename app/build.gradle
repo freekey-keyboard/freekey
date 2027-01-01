@@ -1,0 +1,47 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "org.freekey"
+    compileSdk 35
+    defaultConfig {
+        applicationId "org.freekey.keyboard"
+        minSdk 24
+        targetSdk 35
+        versionCode 34
+        versionName "0.0.11"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    def ks = new File(System.getProperty("user.home"), ".config/freekey/signing.properties") // the owner's key, outside every repo
+    if (ks.exists()) signingConfigs {
+        def p = new Properties()
+        ks.withInputStream { p.load(it) }
+        release {
+            storeFile new File(p.storeFile).absolute ? new File(p.storeFile) : new File(ks.parentFile, p.storeFile) // else relative to where the properties really are
+            storePassword p.storePassword
+            keyAlias p.keyAlias
+            keyPassword p.keyPassword
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix ".debug" } // beside the real app: its tests wipe the settings
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            signingConfig signingConfigs.findByName("release") ?: signingConfigs.debug // without the owner's key: this computer's, for trying
+        }
+    }
+    applicationVariants.configureEach { v ->
+        if (v.buildType.name == "release") v.outputs.configureEach { outputFileName = "FreeKey-${v.versionName}-${v.versionCode}.apk" }
+    }
+    dependenciesInfo { includeInApk = false } // a block only Google could read
+}
+
+dependencies { // for the tests only: the app has none on purpose
+    testImplementation "junit:junit:4.13.2"
+    androidTestImplementation "androidx.test:runner:1.7.0"
+    androidTestImplementation "androidx.test.ext:junit:1.3.0"
+}

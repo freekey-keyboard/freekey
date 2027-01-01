@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FreeKey</string>
+    <string name="in_use">FreeKey is your keyboard</string>
+    <string name="tap_to_switch">Tap to change keyboard</string>
+    <string name="activate">Set up FreeKey</string>
+    <string name="step_enable">1. Enable FreeKey</string>
+    <string name="step_enable_where">System settings › Keyboards</string>
+    <string name="step_choose">2. Choose FreeKey as your keyboard</string>
+    <string name="choose_keyboard">Choose the keyboard</string>
+    <string name="enable_in_settings">Enable it in the settings</string>
+    <string name="looks">How it looks</string>
+    <string name="types">How it types</string>
+    <string name="about">Free software. No Internet permission: nothing leaves the phone.</string>
+    <string name="keys">Keys</string>
+    <string name="alt_hints">Show the long-press symbols on the keys</string>
+    <string name="large_text">Large key text</string>
+    <string name="popup">Show the character when a key is touched</string>
+    <string name="while_typing">While typing</string>
+    <string name="autocaps">Automatic capitals</string>
+    <string name="quick_period">Double space types a full stop</string>
+    <string name="space_after_punctuation">Space after punctuation</string>
+    <string name="space_after_punctuation_help">Added by itself after . , ; : ! ? at the end of a word, except in web and email address fields.</string>
+    <string name="on_touch">On touch</string>
+    <string name="long_press_time">Long-press time</string>
+    <string name="vibration">Vibration</string>
+    <string name="sound">Sound</string>
+    <string name="back">Back</string>
+    <string name="key_go">Go</string>
+    <string name="key_search">Search</string>
+    <string name="key_send">Send</string>
+    <string name="key_next">Next</string>
+    <string name="key_done">Done</string>
+
+    <string-array name="pages">
+        <item>FreeKey</item>
+        <item>Appearance</item>
+        <item>Typing</item>
+    </string-array>
+
+    <string-array name="long_press">
+        <item>Short\n250 ms</item>
+        <item>Normal\n350 ms</item>
+        <item>Long\n500 ms</item>
+    </string-array>
+</resources>

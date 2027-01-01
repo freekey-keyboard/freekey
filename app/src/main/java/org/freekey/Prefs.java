@@ -1,0 +1,54 @@
+package org.freekey;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Color;
+
+/** Immutable snapshot of the settings, and the only place that knows their defaults. */
+final class Prefs {
+    /** The names under which the settings are stored on phones: they can never change. */
+    static final String LONG_PRESS = "long_press",
+            ALT_HINTS = "alt_hints", LARGE_TEXT = "large_text", POPUP = "popup",
+            AUTOCAPS = "autocaps",
+            // the released betas gave it this name
+            QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
+            VIBRATE = "vibrate", SOUND = "sound";
+
+    /** The themes. */
+    static final String LIGHT = "light", AMOLED = "amoled";
+
+    final int background, key, special, text, accent = 0xFF4F8EF7, onAccent;
+    final boolean altHints, largeText, popup, autocaps, quickPeriod, spaceAfterPunctuation,
+            vibrate, sound;
+    final int longPress;
+    final String theme;
+
+    Prefs(Context c) {
+        SharedPreferences s = store(c);
+        int night = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        theme = night == Configuration.UI_MODE_NIGHT_YES ? AMOLED : LIGHT;
+        int[] p = palette(theme);
+        background = p[0]; key = p[1]; special = p[2]; text = p[3];
+        onAccent = Color.luminance(accent) > 0.3 ? Look.INK : Look.WHITE; // white keeps at least 3:1 (large text)
+        longPress = Integer.parseInt(s.getString(LONG_PRESS, "350"));
+        altHints = s.getBoolean(ALT_HINTS, true);
+        largeText = s.getBoolean(LARGE_TEXT, false);
+        popup = s.getBoolean(POPUP, true);
+        autocaps = s.getBoolean(AUTOCAPS, true);
+        quickPeriod = s.getBoolean(QUICK_PERIOD, true);
+        spaceAfterPunctuation = s.getBoolean(SPACE_AFTER_PUNCTUATION, true);
+        vibrate = s.getBoolean(VIBRATE, true);
+        sound = s.getBoolean(SOUND, false);
+    }
+
+    /** Keyboard colours of a theme: background, key, special key, text. */
+    private static int[] palette(String theme) {
+        return theme.equals(LIGHT) ? new int[]{0xFFE3E5E9, 0xFFFFFFFF, 0xFFC6CAD1, 0xFF1B1C1F}
+                : new int[]{0xFF000000, 0xFF1A1A1A, 0xFF0E0E0E, 0xFFFFFFFF};
+    }
+
+    static SharedPreferences store(Context c) {
+        return c.getSharedPreferences(c.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+    }
+}

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="in_use">FreeKey è la tastiera in uso</string>
+    <string name="tap_to_switch">Tocca per cambiare tastiera</string>
+    <string name="activate">Attiva FreeKey</string>
+    <string name="step_enable">1. Abilita FreeKey</string>
+    <string name="step_enable_where">Impostazioni di sistema › Tastiere</string>
+    <string name="step_choose">2. Scegli FreeKey come tastiera</string>
+    <string name="choose_keyboard">Scegli la tastiera</string>
+    <string name="enable_in_settings">Abilita nelle impostazioni</string>
+    <string name="looks">Come appare</string>
+    <string name="types">Come scrive</string>
+    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono.</string>
+    <string name="keys">Tasti</string>
+    <string name="alt_hints">Mostra sui tasti i simboli della pressione lunga</string>
+    <string name="large_text">Testo tasti grande</string>
+    <string name="popup">Anteprima carattere al tocco</string>
+    <string name="while_typing">Mentre scrivi</string>
+    <string name="autocaps">Maiuscola automatica</string>
+    <string name="quick_period">Doppio spazio inserisce il punto</string>
+    <string name="space_after_punctuation">Spazio dopo la punteggiatura</string>
+    <string name="space_after_punctuation_help">Si aggiunge da solo dopo . , ; : ! ? alla fine di una parola, tranne nei campi per indirizzi web ed email.</string>
+    <string name="on_touch">Al tocco</string>
+    <string name="long_press_time">Durata pressione lunga</string>
+    <string name="vibration">Vibrazione</string>
+    <string name="sound">Suono</string>
+    <string name="back">Indietro</string>
+    <string name="key_go">Vai</string>
+    <string name="key_search">Cerca</string>
+    <string name="key_send">Invia</string>
+    <string name="key_next">Avanti</string>
+    <string name="key_done">Fine</string>
+
+    <string-array name="pages">
+        <item>FreeKey</item>
+        <item>Aspetto</item>
+        <item>Digitazione</item>
+    </string-array>
+
+    <string-array name="long_press">
+        <item>Breve\n250 ms</item>
+        <item>Normale\n350 ms</item>
+        <item>Lunga\n500 ms</item>
+    </string-array>
+</resources>
