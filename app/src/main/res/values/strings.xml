@@ -51,6 +51,7 @@
     <string name="size_help">Drag the edges to change height and width, the centre to move the keyboard. Portrait and landscape have separate sizes.\n\nYou can also do it while typing: tap the button to the left of the suggestions, then Size.</string>
     <string name="while_typing">While typing</string>
     <string name="suggestions">Suggestions and predictions</string>
+    <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="autocorrect">Autocorrection</string>
     <string name="autocorrect_help">Backspace right after a correction undoes it</string>
     <string name="swipe">Swipe typing</string>

@@ -67,6 +67,15 @@ public class EmojisTest {
         assertTrue(Emojis.find(groups, names, "zzzz", none).isEmpty());
     }
 
+    @Test public void aWordSuggestsTheEmojiCalledExactlySoTheRecentOneFirst() throws Exception {
+        Map<String, Emojis.Names> names = new HashMap<>();
+        List<List<List<String>>> all = realList(names);
+        assertEquals("🍕", Emojis.called(all, names, "Pizza", Collections.emptyList()).get(0));
+        assertEquals("🎂", Emojis.called(all, names, "compleanno", Collections.emptyList()).get(0));
+        assertEquals("🎉", Emojis.called(all, names, "compleanno", Collections.singletonList("🎉")).get(0));
+        assertNull("only the beginning", Emojis.called(all, names, "pizz", Collections.emptyList()));
+    }
+
     @Test public void recentOnesAreNewestFirstOnceAndLimited() {
         List<String> recent = Collections.emptyList();
         for (String s : new String[]{"😀", "😃", "😀"}) recent = Emojis.use(recent, s);

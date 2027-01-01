@@ -74,6 +74,7 @@ final class LanguageModel {
     private static final int SHORTLIST = 30;  // the words the swipe network finds, read again by the shape
     private static final int CUTS = 6;        // the places where one word is tried as two
     private static final int FREQUENT = 1000; // the words of each dictionary that fill the predictions
+    private static final float VERY_COMMON = 0.002f; // share of all the words written
     // of the word being typed, of the one before and of what they could be instead
     private static final int CONTEXTS = 20;
     private static final int FAVOURITES = 100;
@@ -450,6 +451,15 @@ final class LanguageModel {
 
     private boolean inDictionary(String w) {
         for (BaseModel b : bases) if (b.find(w) != BaseModel.NONE) return true;
+        return false;
+    }
+
+    /** One of the words that hold sentences together, like "the". */
+    boolean veryCommon(String w) {
+        for (BaseModel b : bases) {
+            int x = b.find(w);
+            if (x != BaseModel.NONE && b.freq[x] > VERY_COMMON) return true;
+        }
         return false;
     }
 

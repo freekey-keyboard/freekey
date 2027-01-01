@@ -83,6 +83,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private EmojiView emojiView;
     private List<List<List<String>>> emoji = new ArrayList<>(); // see Emojis.parse; empty while loading
     private Map<String, Emojis.Names> emojiNames = new HashMap<>();
+    private String offered;    // the emoji in the last cell of the strip, or null
     private String emojiQuery; // the name of the emoji being searched for, as typed so far; null when not searching
     private Field field;      // null until a field is being edited
     private LanguageModel lm; // null while loading; only touched on the main thread
@@ -943,9 +944,14 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         if (voice.state() != Voice.IDLE) { voice.stop(); return; } // the strip only says what is going on
         String s = strip[index];
         if (field == null || lm == null || s.isEmpty()) return;
+        if (index == 2 && offered != null) {
+            if (!longPress) takeOffered();
+            return;
+        }
         if (longPress && asked == null) {
             if (s.contains(" ")) return; // two words: which one to forget?
             asked = s;
+            offered = null;
             strip = new String[]{getString(R.string.cancel), getString(R.string.forget_ask, s),
                     getString(R.string.delete)};
             view.setStrip(strip, null);
@@ -986,6 +992,36 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         autoSpaced = spaced;
         autoShift();
         refresh();
+    }
+
+    /** The suggested emoji takes the place of the word being typed, like any suggestion, or follows the one before. */
+    private void takeOffered() {
+        settle(true);
+        takeBack(learned);
+        boolean spaced = spaceNeeded();
+        field.commit(offered + (spaced ? " " : ""));
+        if (remember) Prefs.saveEmoji(this, Prefs.RECENT_EMOJI,
+                Emojis.use(Prefs.emoji(this, Prefs.RECENT_EMOJI), offered));
+        forget();
+        autoSpaced = spaced;
+        autoShift();
+        refresh();
+    }
+
+    /** The emoji for the word being typed, or for the one just before the cursor; null if it has none. */
+    private String emojiToOffer() {
+        if (!prefs.emojiSuggestions || !plain || glued() || joins) return null; // joins: it would leave half a word
+        String w = correction != null ? correction : word.toString();
+        if (w.isEmpty()) {
+            String before = field.beforeWord();
+            int end = before.length() - 1;
+            if (end < 1 || before.charAt(end) != ' ' || !Character.isLetter(before.charAt(end - 1))) return null;
+            w = Text.context(before)[2];
+        }
+        if (w == null || w.length() < 2 || lm.veryCommon(w)) return null; // "the" names one too, but nobody means it
+        List<String> recent = remember ? Prefs.emoji(this, Prefs.RECENT_EMOJI) : Collections.emptyList();
+        List<String> e = Emojis.called(emoji, emojiNames, w, recent);
+        return e == null ? null : Emojis.shown(e, Prefs.emoji(this, Prefs.EMOJI_TONES));
     }
 
     /**
@@ -1042,6 +1078,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         correction = null;
         joins = false;
         asked = null;
+        offered = null;
         if (emojiQuery != null) {
             List<String> shown = new ArrayList<>(), tones = Prefs.emoji(this, Prefs.EMOJI_TONES);
             List<String> recent = remember ? Prefs.emoji(this, Prefs.RECENT_EMOJI) : Collections.emptyList();
@@ -1075,10 +1112,12 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 for (String w : r.ranked) if (correction == null || !w.equals(r.autocorrect)) best.add(matchCase(w));
             }
             if (swiped == null) next = lm.nextChar(prev, word.toString());
+            if (prefs.suggestions) offered = emojiToOffer();
         }
         strip = new String[]{"", "", ""};
         int[] order = {1, 0, 2}; // the best in the middle: it is what the space bar will insert
         for (int i = 0; prefs.suggestions && i < Math.min(3, best.size()); i++) strip[order[i]] = best.get(i);
+        if (offered != null) strip[2] = offered;
         if (voice.state() != Voice.IDLE) {
             strip = new String[]{"",
                     getString(voice.state() == Voice.RECORDING ? R.string.voice_listening : R.string.voice_writing),

@@ -417,6 +417,7 @@ public final class SettingsActivity extends MenuActivity {
         kit.label(box, R.string.while_typing);
         LinearLayout c = kit.card(box);
         flag(c, Prefs.SUGGESTIONS, R.string.suggestions, 0, prefs.suggestions);
+        flag(c, Prefs.EMOJI_SUGGESTIONS, R.string.emoji_suggestions, 0, prefs.emojiSuggestions);
         flag(c, Prefs.AUTOCORRECT, R.string.autocorrect, R.string.autocorrect_help, prefs.autocorrect);
         flag(c, Prefs.SWIPE, R.string.swipe, R.string.swipe_help, prefs.swipe);
         flag(c, Prefs.AUTOCAPS, R.string.autocaps, 0, prefs.autocaps);

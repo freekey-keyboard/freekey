@@ -95,6 +95,42 @@ public class EmojiPanelTest extends KeyboardHarness {
         }
     }
 
+    @Test public void anEmojiIsSuggestedForTheWord() throws Exception {
+        openText();
+        type("pizza");
+        until("while it is typed", () -> keyboard.strip[2].equals("🍕"));
+        type(" ");
+        until("and just after it", () -> keyboard.strip[2].equals("🍕"));
+        holdSuggestion(2); // nothing to forget
+        assertEquals("🍕", keyboard.strip[2]);
+        tapSuggestion(2);
+        expect("Pizza 🍕 ");
+        until("once", () -> !keyboard.strip[2].equals("🍕"));
+        assertEquals(Collections.singletonList("🍕"), Prefs.emoji(app, Prefs.RECENT_EMOJI));
+        type("pizza");
+        until("again", () -> keyboard.strip[2].equals("🍕"));
+        tapSuggestion(2);
+        expect("Pizza 🍕 🍕 "); // in place of the word, like any suggestion
+        type("pizza");
+        until("again", () -> keyboard.strip[2].equals("🍕"));
+        holdSuggestion(1);
+        until("asks", () -> keyboard.strip[2].equals(app.getString(R.string.delete)));
+        tapSuggestion(2);
+        until("forgotten", () -> !keyboard.strip[2].equals(app.getString(R.string.delete)));
+        assertFalse(activity.field.getText().toString().endsWith("🍕 ")); // the answer, not the emoji
+        close();
+        open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, 0);
+        type("pizza");
+        until("suggestions", () -> keyboard.strip[1].equals("pizza"));
+        assertNotEquals("in an address", "🍕", keyboard.strip[2]);
+        close();
+        Prefs.store(app).edit().putBoolean(Prefs.EMOJI_SUGGESTIONS, false).commit();
+        openText();
+        type("pizza");
+        until("suggestions", () -> keyboard.strip[1].equals("Pizza"));
+        assertNotEquals("🍕", keyboard.strip[2]);
+    }
+
     @Test public void emojiAreSearchedByNameInThePanel() throws Exception {
         openText();
         type("cheers ");

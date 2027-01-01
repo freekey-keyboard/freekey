@@ -50,6 +50,7 @@
     <string name="size_help">Trascina i bordi per cambiare altezza e larghezza, il centro per spostare la tastiera. In verticale e in orizzontale le misure sono separate.\n\nPuoi farlo anche mentre scrivi: tocca il pulsante a sinistra dei suggerimenti, poi Dimensioni.</string>
     <string name="while_typing">Mentre scrivi</string>
     <string name="suggestions">Suggerimenti e predizioni</string>
+    <string name="emoji_suggestions">Suggerimenti emoji</string>
     <string name="autocorrect">Correzione automatica</string>
     <string name="autocorrect_help">Backspace subito dopo annulla la correzione</string>
     <string name="swipe">Scrittura a scorrimento</string>

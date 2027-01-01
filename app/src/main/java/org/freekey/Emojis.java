@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -123,6 +124,20 @@ final class Emojis {
         out.removeAll(emoji);
         if (!variant.equals(emoji.get(0))) out.add(variant);
         return out;
+    }
+
+    /** The first emoji {@link #find finds} that is called exactly so, with all its skin tones, or null. */
+    static List<String> called(List<List<List<String>>> groups, Map<String, Names> names, String word,
+            List<String> recent) {
+        String w = fold(word);
+        List<List<String>> exact = new ArrayList<>(); // first, because to search them all at every key is slow
+        for (List<List<String>> group : groups)
+            for (List<String> e : group) {
+                Names n = names.get(e.get(0));
+                if (n != null && (n.said.contains(w) || n.keys.contains(w))) exact.add(e);
+            }
+        List<List<String>> found = find(Collections.singletonList(exact), names, word, recent);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     /** The recent emoji, newest first, after using this one. */

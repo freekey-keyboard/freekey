@@ -16,7 +16,7 @@ final class Prefs {
     static final String THEME = "theme", ACCENT = "accent", HITBOX = "hitbox", SHOW_HITBOX = "show_hitbox",
             LONG_PRESS = "long_press", NUMBER_ROW = "number_row", NUMBERS = "numbers", ALT_HINTS = "alt_hints",
             LARGE_TEXT = "large_text", POPUP = "popup", SUGGESTIONS = "suggestions", AUTOCORRECT = "autocorrect",
-            SWIPE = "swipe", AUTOCAPS = "autocaps",
+            EMOJI_SUGGESTIONS = "emoji_suggestions", SWIPE = "swipe", AUTOCAPS = "autocaps",
             // the released betas gave it this name
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
             CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound", LEARN = "learn", LANGS = "langs",
@@ -33,8 +33,8 @@ final class Prefs {
     final int background, key, special, text, accent, onAccent;
     final float height, left, right, lift; // key height factor; side margins, fraction of the width; space below, dp
     final float hitbox;
-    final boolean numberRow, altHints, largeText, popup, suggestions, autocorrect, autocaps, quickPeriod,
-            spaceAfterPunctuation, cursor, swipe, showHitbox, vibrate, sound, learn;
+    final boolean numberRow, altHints, largeText, popup, suggestions, emojiSuggestions, autocorrect, autocaps,
+            quickPeriod, spaceAfterPunctuation, cursor, swipe, showHitbox, vibrate, sound, learn;
     final int longPress, numbers; // numbers: a Key.NUMBERS_ constant
     final String langs, chosenTheme, theme; // theme: chosenTheme with AUTO resolved
     final long clearStamp;
@@ -63,6 +63,7 @@ final class Prefs {
         largeText = s.getBoolean(LARGE_TEXT, false);
         popup = s.getBoolean(POPUP, true);
         suggestions = s.getBoolean(SUGGESTIONS, true);
+        emojiSuggestions = s.getBoolean(EMOJI_SUGGESTIONS, true);
         autocorrect = s.getBoolean(AUTOCORRECT, true);
         autocaps = s.getBoolean(AUTOCAPS, true);
         quickPeriod = s.getBoolean(QUICK_PERIOD, true);
