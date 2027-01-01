@@ -36,6 +36,15 @@ public class LearningTest extends KeyboardHarness {
         assertFalse(UserData.file(app).exists());
     }
 
+    @Test public void shiftAfterADeletionInAPasswordIsForTheNextLetter() throws Exception {
+        open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0);
+        type("hunterz");
+        tap(Key.DELETE);
+        tap(Key.SHIFT);
+        type("x");
+        expect("hunterX");
+    }
+
     @Test public void incognitoFieldsAreNotLearned() throws Exception {
         open(TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         waitForModel();

@@ -230,6 +230,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         if (key.code != Key.SHIFT) lastShift = 0;
         switch (key.code) {
             case Key.SHIFT:
+                if (word.length() > 0) { recase(); return; }
                 long now = SystemClock.uptimeMillis();
                 if (capsLock) shift = capsLock = false;
                 else if (now - lastShift < LOCK_MILLIS) capsLock = true;
@@ -409,7 +410,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             word.setLength(word.length() - 1);
             touches.remove(touches.size() - 1);
             field.compose(word.toString());
-        } else if (!predictive || resume(1).isEmpty()) {
+        } else if (!predictive || resume(1).isEmpty()) { // in a password shift must not recase what is written
             deleteOne();
         } else if (undone == null && !Character.isDigit(gone.charAt(0))) { // the "mp" of "mp3" was not learned
             learned = apostrophe(gone) ? resumed + "'" : resumed;
@@ -695,6 +696,20 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         last = null;
         undo = null;
         autoSpaced = false;
+    }
+
+    /** Shift on a word being typed turns it Capitalized, then ALL CAPITALS, as the letters after it, then lowercase. */
+    private void recase() {
+        boolean all = !capsLock && Character.isUpperCase(word.charAt(0)), first = !capsLock && !all;
+        for (int i = 0; i < word.length(); i++) { // one char for one char: each keeps its touch
+            char c = word.charAt(i);
+            word.setCharAt(i, all || first && i == 0 ? Character.toUpperCase(c) : Character.toLowerCase(c));
+        }
+        shift = capsLock = locked = all;
+        lastShift = 0;
+        field.compose(word.toString());
+        view.setShift(shift, capsLock);
+        refresh();
     }
 
     private void autoShift() {

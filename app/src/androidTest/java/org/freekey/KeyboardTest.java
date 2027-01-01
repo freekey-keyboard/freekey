@@ -270,6 +270,21 @@ public class KeyboardTest extends KeyboardHarness {
 
     // ------------------------------------------------------------ capitals
 
+    @Test public void shiftChangesTheCaseOfTheWordBeingTyped() throws Exception {
+        openText();
+        type("hello world");
+        tap(Key.SHIFT);
+        expect("Hello World");
+        tap(Key.SHIFT);
+        expect("Hello WORLD");
+        tap(Key.SHIFT);
+        expect("Hello world");
+        tap(Key.SHIFT);
+        tap(Key.SHIFT);
+        type("s");
+        expect("Hello WORLDS"); // all capitals: the letters after it too
+    }
+
     @Test public void aNameOrATagIsLeftAsTyped() throws Exception {
         openText();
         type("hi ");
