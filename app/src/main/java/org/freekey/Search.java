@@ -40,6 +40,13 @@ abstract class Search {
     /** Aligns the j-th letter of a word (from 1) after those before it. Returns the best a longer word can still do. */
     abstract double step(int j, char c);
 
+    /** How the finger did against this word alone, all of it explained. */
+    double align(String w) {
+        String k = BaseModel.key(w);
+        for (int j = 1; j <= k.length(); j++) step(j, k.charAt(j - 1));
+        return row[k.length()][n];
+    }
+
     /** Called with every word that is looked at, of m letters. */
     void found(String w, int m, double lp) { }
 

@@ -147,6 +147,23 @@ abstract class KeyboardHarness {
         instr.waitForIdleSync();
     }
 
+    void swipe(String letters) {
+        Key from = key(letters.charAt(0));
+        touch(MotionEvent.ACTION_DOWN, from.cx(), from.cy());
+        for (int i = 1; i < letters.length(); i++) {
+            Key to = key(letters.charAt(i));
+            for (int k = 1; k <= 4; k++) {
+                touch(MotionEvent.ACTION_MOVE, from.cx() + (to.cx() - from.cx()) * k / 4,
+                        from.cy() + (to.cy() - from.cy()) * k / 4);
+                // as a screen samples a finger: moves in the same millisecond are resampled into wild points
+                SystemClock.sleep(8);
+            }
+            from = to;
+        }
+        touch(MotionEvent.ACTION_UP, from.cx(), from.cy());
+        instr.waitForIdleSync();
+    }
+
     void tapSuggestion(int i) { tapAt(suggestionX(i), 20); }
 
     void holdSuggestion(int i) { holdAt(suggestionX(i), 20, 800); }

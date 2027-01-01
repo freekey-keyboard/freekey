@@ -57,6 +57,8 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     // Word being typed: one touch point per char (null when the char was chosen exactly)
     private final StringBuilder word = new StringBuilder();
     private final List<float[]> touches = new ArrayList<>();
+    private List<String> swiped; // the word being typed was drawn: it and its alternatives
+    private List<float[]> path;  // and how
     private String correction;   // what the space bar will insert instead of it, if anything
     private String resumed;      // the word being typed as it was when deleting took it back; null once more is typed
     private String learned;      // the same as it was learned at its end; null if it was not, or once unlearned
@@ -239,7 +241,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         if (key.code != Key.SHIFT) lastShift = 0;
         switch (key.code) {
             case Key.SHIFT:
-                if (word.length() > 0) { recase(); return; }
+                if (word.length() > 0 && swiped == null) { recase(); return; }
                 long now = SystemClock.uptimeMillis();
                 if (capsLock) shift = capsLock = false;
                 else if (now - lastShift < LOCK_MILLIS) capsLock = true;
@@ -269,6 +271,8 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     }
 
     private void type(String s, float[] point) {
+        // a drawn word is complete: a letter or a digit starts another one
+        if (swiped != null && Character.isLetterOrDigit(s.charAt(0))) commitWord(" ", false, null);
         // A digit among letters is a slip, a long press or the number row: it stays in the word, to be corrected with
         // it. On the other pages "π" is a symbol like the others.
         boolean letter = Character.isLetter(s.charAt(0)) || word.length() > 0 && Character.isDigit(s.charAt(0));
@@ -369,6 +373,32 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         autoShift();
     }
 
+    @Override public void onSwipe(List<float[]> drawing) {
+        if (field == null || lm == null || !predictive) return;
+        if (touchesText()) {
+            boolean shifted = shift; // by the user: the space must not undo it
+            if (word.length() > 0) commitWord(" ", true, null);
+            else field.commit(" ");
+            autoShift();
+            shift |= shifted;
+        }
+        forget();
+        List<String> found = lm.swipe(prev(), touch.trace(drawing), touch.centres());
+        if (!found.isEmpty()) {
+            List<String> drawn = new ArrayList<>();
+            for (String w : found) drawn.add(matchCase(w));
+            swiped = drawn;
+            path = drawing;
+            word.append(drawn.get(0));
+            locked = capsLock;
+            for (int i = 0; i < word.length(); i++) touches.add(null);
+            field.compose(word.toString());
+            shift = false;
+        }
+        view.setShift(shift, capsLock);
+        refresh();
+    }
+
     /** True where a new word needs a space before. */
     private boolean touchesText() {
         String b = field.before(1);
@@ -414,7 +444,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         }
         String gone = field.before(1);
         autoSpaced = false;
-        if (word.length() > 0) {
+        if (swiped != null) {
+            field.compose("");
+            dropWord();
+        } else if (word.length() > 0) {
             takeBack(learned);
             word.setLength(word.length() - 1);
             touches.remove(touches.size() - 1);
@@ -553,9 +586,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 if (correction != null && s.equals(typed)) {
                     lm.insist(typed, correction, ownCase(field.beforeWord()));
                     lm.learn(prev, s); // twice, as after an undone correction
-                } else {
+                } else if (swiped == null) {
                     lm.wrote(typed, s, ownCase(field.beforeWord()));
                 }
+                if (path != null) touch.learnDrawn(s, path);
                 lm.learn(prev, s);
             }
             // replaces the word being typed, if any
@@ -599,13 +633,14 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
             } else {
                 touch.learn(out, touches);
             }
+            if (path != null) touch.learnDrawn(out, path);
             // a correction shown but not applied has been judged by nobody
             if (mayCorrect || correction == null) lm.wrote(typed, out, ownCase);
             lm.learn(prev, apostrophe ? out + "'" : out); // the word is "l'", not "l"
         }
         undo = out.equals(typed) ? null : new Fix(typed, out, sep, prev, ownCase);
         last = null;
-        if (space != null && !join && !glued && !deliberate(ownCase)) {
+        if (space != null && swiped == null && !join && !glued && !deliberate(ownCase)) {
             List<float[]> all = new ArrayList<>(touches);
             all.add(space);
             last = new Last(typed, out, prev, all);
@@ -622,7 +657,9 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         asked = null;
         if (predictive && lm != null) {
             String[] prev = prev();
-            if (word.length() == 0) {
+            if (swiped != null) {
+                best = swiped;
+            } else if (word.length() == 0) {
                 for (String w : lm.predictNext(prev, 3)) best.add(matchCase(w));
             } else {
                 LanguageModel.Result r = lm.suggest(prev, word.toString(), touches, touch);
@@ -638,11 +675,12 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 if (!word.toString().equals(correction)) best.add(word.toString()); // "I" is the correction of "I"
                 for (String w : r.ranked) if (correction == null || !w.equals(r.autocorrect)) best.add(matchCase(w));
             }
-            next = lm.nextChar(prev, word.toString());
+            if (swiped == null) next = lm.nextChar(prev, word.toString());
         }
         strip = new String[]{"", "", ""};
         int[] order = {1, 0, 2}; // the best in the middle: it is what the space bar will insert
         for (int i = 0; prefs.suggestions && i < Math.min(3, best.size()); i++) strip[order[i]] = best.get(i);
+        view.swipe = predictive && lm != null && prefs.swipe;
         view.setStrip(strip, next);
     }
 
@@ -698,6 +736,8 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         if (field != null) field.finish();
         word.setLength(0);
         touches.clear();
+        swiped = null;
+        path = null;
         correction = null;
         joins = false;
         locked = false;

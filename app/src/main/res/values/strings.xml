@@ -15,7 +15,7 @@
     <string name="types_summary">Suggestions: %1$s · correction: %2$s</string>
     <string name="your_data">Your data</string>
     <string name="data_summary">%1$s · learns how you type: %2$s</string>
-    <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice.</string>
+    <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice. Swipe data: FUTO.</string>
     <string name="yes">yes</string>
     <string name="no">no</string>
     <string name="colors">Colours</string>
@@ -31,6 +31,8 @@
     <string name="suggestions">Suggestions and predictions</string>
     <string name="autocorrect">Autocorrection</string>
     <string name="autocorrect_help">Backspace right after a correction undoes it</string>
+    <string name="swipe">Swipe typing</string>
+    <string name="swipe_help">Slide from letter to letter without lifting your finger</string>
     <string name="autocaps">Automatic capitals</string>
     <string name="quick_period">Double space types a full stop</string>
     <string name="space_after_punctuation">Space after punctuation</string>

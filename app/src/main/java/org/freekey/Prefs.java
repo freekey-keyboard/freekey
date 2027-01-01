@@ -13,7 +13,7 @@ final class Prefs {
     static final String THEME = "theme", ACCENT = "accent", HITBOX = "hitbox", SHOW_HITBOX = "show_hitbox",
             LONG_PRESS = "long_press", NUMBER_ROW = "number_row", NUMBERS = "numbers", ALT_HINTS = "alt_hints",
             LARGE_TEXT = "large_text", POPUP = "popup", SUGGESTIONS = "suggestions", AUTOCORRECT = "autocorrect",
-            AUTOCAPS = "autocaps",
+            SWIPE = "swipe", AUTOCAPS = "autocaps",
             // the released betas gave it this name
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
             CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound", LEARN = "learn", LANGS = "langs",
@@ -27,7 +27,7 @@ final class Prefs {
     final int background, key, special, text, accent, onAccent;
     final float hitbox;
     final boolean numberRow, altHints, largeText, popup, suggestions, autocorrect, autocaps, quickPeriod,
-            spaceAfterPunctuation, cursor, showHitbox, vibrate, sound, learn;
+            spaceAfterPunctuation, cursor, swipe, showHitbox, vibrate, sound, learn;
     final int longPress, numbers; // numbers: a Key.NUMBERS_ constant
     final String langs, chosenTheme, theme; // theme: chosenTheme with AUTO resolved
     final long clearStamp;
@@ -56,6 +56,7 @@ final class Prefs {
         quickPeriod = s.getBoolean(QUICK_PERIOD, true);
         spaceAfterPunctuation = s.getBoolean(SPACE_AFTER_PUNCTUATION, true);
         cursor = s.getBoolean(CURSOR, true);
+        swipe = s.getBoolean(SWIPE, true);
         showHitbox = s.getBoolean(SHOW_HITBOX, false);
         vibrate = s.getBoolean(VIBRATE, true);
         sound = s.getBoolean(SOUND, false);

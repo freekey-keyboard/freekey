@@ -59,7 +59,7 @@ final class NeuralModel {
         zero = new float[][]{new float[e], new float[h]};
     }
 
-    private static float[] floats(DataInputStream d, int n) throws IOException {
+    static float[] floats(DataInputStream d, int n) throws IOException {
         float[] f = new float[n];
         for (int i = 0; i < n; i++) f[i] = d.readFloat();
         return f;
@@ -163,7 +163,7 @@ final class NeuralModel {
         return new float[][]{out, c};
     }
 
-    private static float sigmoid(float x) { return (float) (1 / (1 + Math.exp(-x))); }
+    static float sigmoid(float x) { return (float) (1 / (1 + Math.exp(-x))); }
 
     private float[] softmax(float[] hp) {
         float[] p = new float[v];

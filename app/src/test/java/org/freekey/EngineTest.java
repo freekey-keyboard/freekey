@@ -8,6 +8,7 @@ import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,6 +43,7 @@ public class EngineTest {
                  FileInputStream net = new FileInputStream("src/main/res/raw/" + l + "_net.bin")) {
                 m.addBase(new BaseModel(in), new NeuralModel(net));
             }
+        try (FileInputStream in = new FileInputStream("src/main/res/raw/swipe.bin")) { m.swiper(new SwipeModel(in)); }
         return m;
     }
 
@@ -61,6 +63,11 @@ public class EngineTest {
     static String space(LanguageModel m, String before, String typed) {
         String fixed = m.suggest(Text.context(before), typed, centres(typed), touch).autocorrect;
         return fixed == null ? typed : fixed;
+    }
+
+    /** The first guess for a word drawn from letter to letter. */
+    static String swipe(LanguageModel m, String before, String letters) {
+        return m.swipe(Text.context(before), touch.trace(centres(letters)), touch.centres()).get(0);
     }
 
     /** What the word before becomes when the next one is known. */
@@ -177,6 +184,25 @@ public class EngineTest {
         assertSame(n, copy.pick(keys, space, x, y, odds, 1f));
         copy.load("");
         assertSame("cleared", space, copy.pick(keys, space, x, y, odds, 1f));
+    }
+
+    @Test public void learnsWhereTheFingerPassesWhenDrawing() {
+        TouchModel mine = new TouchModel();
+        mine.setKeys(rows);
+        float[][] keys = mine.centres();
+        List<float[]> low = new ArrayList<>();
+        for (float[] p : centres("hello")) low.add(new float[]{p[0], p[1] + 30}); // a fifth of a key
+        for (int i = 0; i < 100; i++) mine.learnDrawn("hello", low);
+        TouchModel copy = new TouchModel();
+        copy.setKeys(rows);
+        copy.load("FREEKEY1\n" + mine.snapshot());
+        assertEquals("every letter", keys['q' - 'a'][1] + 0.2f, copy.centres()['q' - 'a'][1], 0.02f);
+        assertEquals(keys['q' - 'a'][0], copy.centres()['q' - 'a'][0], 0.001f);
+        Key h = key('h');
+        assertEquals("taps are another habit", touch.logGauss(h, h.cx(), h.cy() + 30),
+                copy.logGauss(h, h.cx(), h.cy() + 30), 0);
+        copy.load("");
+        assertArrayEquals("cleared", keys['q' - 'a'], copy.centres()['q' - 'a'], 0);
     }
 
     // ------------------------------------------------------------ words
@@ -406,6 +432,21 @@ public class EngineTest {
         assertEquals("you", lm.predictNext(Text.context("Thank "), 3).get(0));
     }
 
+    @Test public void readsDrawnWords() {
+        for (String w : "hello,keyboard,people,because,without".split(",")) assertEquals(w, swipe(lm, "", w));
+        assertEquals("a double letter leaves no mark", "tomorrow", swipe(lm, "see you ", "tomorow"));
+        assertEquals("don't", swipe(lm, "i ", "dont"));
+    }
+
+    @Test public void drawnWordsDoNotDependOnSpeed() {
+        List<float[]> fast = Arrays.asList(new float[]{0, 0}, new float[]{0, 0}, new float[]{1080, 0});
+        List<float[]> slow = new ArrayList<>();
+        for (int i = 0; i <= 1080; i += 4) slow.add(new float[]{i, 0});
+        float[][] a = touch.trace(fast), b = touch.trace(slow);
+        assertEquals(a.length, b.length);
+        for (int i = 0; i < a.length; i++) assertArrayEquals(a[i], b[i], 0.01f);
+    }
+
     @Test public void italian() throws Exception { check("/it.tsv"); }
 
     @Test public void learningLeavesAloneWhatTheDictionaryKnows() throws Exception { check("/it-learned.tsv"); }
@@ -431,6 +472,7 @@ public class EngineTest {
                         assertEquals(line, f[3], it.predictNext(prev, 1).get(0));
                         assertEquals(line + " (both)", f[3], both.predictNext(prev, 1).get(0));
                         break;
+                    case "swipe": assertEquals(line, f[3], swipe(it, f[1], f[2])); break;
                     case "again":
                         String[] two = f[2].split(" ");
                         assertEquals(line, f[3], again(it, f[1], two[0], two[1]));
@@ -546,6 +588,8 @@ public class EngineTest {
         write(m, "Zorbex", 3);
         assertEquals("Zorbex", space(m, "the ", "zorbex"));
         assertTrue(m.predictNext(Text.context("the "), 3).contains("Zorbex"));
+        write(m, "Keyboard", 2);
+        assertEquals("the dictionary knows better", "keyboard", swipe(m, "the ", "keyboard"));
 
         LanguageModel copy = model("en");
         copy.loadUser(new StringReader(m.snapshot() + "h\tbad\tBad\tNaN\n"));

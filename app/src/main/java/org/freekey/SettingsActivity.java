@@ -26,6 +26,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /** The menus: a short home and its pages, drawn by {@link Kit}. */
@@ -186,6 +187,7 @@ public final class SettingsActivity extends MenuActivity {
         LinearLayout c = kit.card(box);
         flag(c, Prefs.SUGGESTIONS, R.string.suggestions, 0, prefs.suggestions);
         flag(c, Prefs.AUTOCORRECT, R.string.autocorrect, R.string.autocorrect_help, prefs.autocorrect);
+        flag(c, Prefs.SWIPE, R.string.swipe, R.string.swipe_help, prefs.swipe);
         flag(c, Prefs.AUTOCAPS, R.string.autocaps, 0, prefs.autocaps);
         flag(c, Prefs.QUICK_PERIOD, R.string.quick_period, 0, prefs.quickPeriod);
         flag(c, Prefs.SPACE_AFTER_PUNCTUATION, R.string.space_after_punctuation, R.string.space_after_punctuation_help,
@@ -340,6 +342,7 @@ public final class SettingsActivity extends MenuActivity {
     private final class NoTyping implements KeyboardView.Listener {
         @Override public void onKey(Key key, float x, float y) { }
         @Override public void onText(String text) { }
+        @Override public void onSwipe(List<float[]> path) { }
         @Override public void onDeleteWord() { }
         @Override public void onSuggestion(int index, boolean longPress) { }
         @Override public void onCursor(int direction) { }

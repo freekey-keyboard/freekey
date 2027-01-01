@@ -17,6 +17,7 @@ It is currently in **beta**, for Android 7 and later; see [Releases](../../relea
 
 - **Learning**: learns how you write and how you type.
 - **Predictions**: corrects the word you type and suggests the next one, in two languages at once.
+- **Swipe**: write a word by sliding over its letters.
 - **Gestures**: slide on space to move the cursor, hold backspace to delete whole words.
 - **Themes**: colours, number row.
 
@@ -32,6 +33,7 @@ JDK 17 and Android SDK 35: `./gradlew assembleRelease`. See [CONTRIBUTING.md](CO
 
 - Words: [OpenSubtitles](https://www.opensubtitles.org) via [OPUS](https://opus.nlpl.eu) (Lison and Tiedemann, 2016)
 - Spelling: [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries)
+- Swipes: [FUTO](https://huggingface.co/datasets/futo-org/swipe.futo.org) (MIT)
 - Badge: [Obtainium](https://github.com/ImranR98/Obtainium) (GPL-3.0)
 
 License: [GPL-3.0](LICENSE)

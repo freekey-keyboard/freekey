@@ -45,6 +45,14 @@ final class LanguageModel {
     // how much less evidence a correction needs for each time it was right
     static double SLIP = 1;
 
+    // Swiping: how much the finger may miss a letter, in keys; cost of each point one key off the line between two
+    // letters, and of a key of way back
+    static double AIM = 0.4, WANDER = 0.7, BACK = 6;
+    static final double SHAPE_PRUNE = -30;
+    // Swiping with a network: how much its letters count against the words before, how bad they may get before a word
+    // is dropped, and how much the shape of the path counts beside them
+    static double LETTER = 1, SWIPE_PRUNE = -30, SHAPE = 0.5;
+
     // What the user wrote against what the dictionary says. ANYWHERE: how many uses, of any word, weigh as much as
     // its plain frequencies. PRIOR: the same after some words, times the square root of how often it met them in a
     // million. DOUBT: how much of the uses of a sequence a mistake may explain. FADE: how much a use takes from the
@@ -63,6 +71,7 @@ final class LanguageModel {
     private static final int SPOKEN = 12; // the last words, which say what language is spoken
 
     static final int TOP = 5;         // the words a search keeps
+    private static final int SHORTLIST = 30;  // the words the swipe network finds, read again by the shape
     private static final int CUTS = 6;        // the places where one word is tried as two
     private static final int FREQUENT = 1000; // the words of each dictionary that fill the predictions
     // of the word being typed, of the one before and of what they could be instead
@@ -77,6 +86,7 @@ final class LanguageModel {
     final List<int[]> uses = new ArrayList<>();
     private double[] spoken;                                  // the share of each in the last SPOKEN words
 
+    private SwipeModel swiper;
     private Executor thinker = Runnable::run;
     private Runnable thought = () -> {};
     private volatile int thoughts; // how many times a network has thought: only the thinker writes it
@@ -125,6 +135,9 @@ final class LanguageModel {
         contexts.clear();
         recount();
     }
+
+    /** Swipes are read by this network from now on; null: by the shape of the path alone. */
+    void swiper(SwipeModel m) { swiper = m; }
 
     // ---------------------------------------------------------------- the networks
 
@@ -947,6 +960,32 @@ final class LanguageModel {
             one = written(whole.words[i]);
         }
         return one;
+    }
+
+    /** The words that a finger sliding over the keys may have drawn, best first. See {@link TouchModel#trace}. */
+    List<String> swipe(String[] prev, float[][] trace, float[][] centres) {
+        Search shape = new SwipeShape(this, trace, centres, TOP),
+                s = swiper == null ? shape : new SwipeLetters(this, swiper.letters(fromQ(trace, centres)), SHORTLIST);
+        s.run(context(prev), Double.NEGATIVE_INFINITY);
+        double[] v = new double[s.size];
+        Integer[] best = new Integer[s.size];
+        for (int i = 0; i < s.size; i++) { // the network knows how people draw, the shape what was drawn
+            best[i] = i;
+            v[i] = s == shape ? s.full[i] : s.full[i] + SHAPE * shape.align(s.words[i]);
+        }
+        Arrays.sort(best, (a, b) -> Double.compare(v[b], v[a]));
+        List<String> found = new ArrayList<>();
+        for (int i : best) if (!found.contains(written(s.words[i]))) found.add(written(s.words[i]));
+        return found;
+    }
+
+    /** A path in keys from the middle of q, as {@link SwipeModel} sees it: where the user draws q is the start. */
+    private static float[][] fromQ(float[][] trace, float[][] centres) {
+        float[] q = centres['q' - 'a'], p = centres['p' - 'a'], z = centres['z' - 'a'];
+        float[][] out = new float[trace.length][];
+        for (int i = 0; i < trace.length; i++)
+            out[i] = new float[]{(trace[i][0] - q[0]) * 9 / (p[0] - q[0]), (trace[i][1] - q[1]) * 2 / (z[1] - q[1])};
+        return out;
     }
 
     /**

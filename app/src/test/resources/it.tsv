@@ -1,4 +1,4 @@
-# Italian test data: gesture (tap, both: a tap with the Italian and English dictionaries, or again: a tap judged when the next word is known), text before, letters touched, expected word
+# Italian test data: gesture (tap, swipe, both: a tap with the Italian and English dictionaries, or again: a tap judged when the next word is known), text before, letters touched, expected word
 tap		perche	perché
 tap		citta	città
 tap		parlo	parlo
@@ -28,6 +28,13 @@ tap		sonoandato	sono andato
 tap	vieni 	connme	con me
 tap	che ora 	e	è
 tap	pane 	e	e
+swipe		ciao	ciao
+swipe		buongiorno	buongiorno
+swipe		grazie	grazie
+swipe	non 	perche	perché
+swipe	è 	lamico	l'amico
+swipe		tastiera	tastiera
+swipe	spero 	tuto	tutto
 both		perche	perché
 both	vado a 	milano	Milano
 both	è 	lamico	l'amico

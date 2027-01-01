@@ -42,6 +42,11 @@ final class UserData {
                 Log.e(TAG, "cannot read dictionary " + l, e);
             }
         }
+        try (InputStream in = c.getResources().openRawResource(R.raw.swipe)) {
+            m.swiper(new SwipeModel(in));
+        } catch (IOException e) {
+            Log.e(TAG, "cannot read the swipe network", e);
+        }
         try {
             synchronized (FILE) {
                 unreadable = false;

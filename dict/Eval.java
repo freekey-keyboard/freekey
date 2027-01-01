@@ -3,6 +3,7 @@ package org.freekey;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Types sentences the model has never seen, with a simulated hasty finger, and counts what comes out. Only what has a
@@ -12,6 +13,8 @@ import java.util.*;
  * Each model with its network, model_net.bin, if there is one beside it.
  * NAME: a constant of LanguageModel; NTOP, the one of NeuralModel; HITBOX, its strength; DX, DY, how far off this
  * finger always lands, in keys; ADAPT=1, learn that; JOIN=0, never change the word before; v, print the mistakes.
+ * SWIPER=file: swipes are read by that network (dict/swipe).
+ * REAL=1: instead of all this, the file holds real swipes, see {@link #real}.
  * PERSON=lines: instead of all this, count people write that many consecutive lines each, and the model learns as
  * they type. LEFT: which share of the wrong words they leave there; v, print every word; java -ea, check that
  * nothing is seen too early.
@@ -20,6 +23,7 @@ public class Eval {
     static LanguageModel lm;
     static List<BaseModel> bases = new ArrayList<>();
     static List<NeuralModel> nets = new ArrayList<>();
+    static SwipeModel swiper;
     static List<List<Key>> rows = Key.page(Key.PAGE_LETTERS, false, Key.NUMBERS_ROW);
     static List<Key> keys = new ArrayList<>();
     static TouchModel geo = new TouchModel();
@@ -129,6 +133,90 @@ public class Eval {
         return out.append(word).substring(before.length());
     }
 
+    /** The path of a finger that draws the word, missing the keys by {@code noise} and rounding the corners. */
+    static List<float[]> draw(String w, double noise) {
+        List<float[]> corners = new ArrayList<>(), line = new ArrayList<>(), smooth = new ArrayList<>();
+        String k = BaseModel.key(w);
+        for (int i = 0; i < k.length(); i++)
+            if (i == 0 || Text.fold(k.charAt(i)) != Text.fold(k.charAt(i - 1))) {
+                float[] p = touch(Text.fold(k.charAt(i)), noise);
+                if (p == null) return null;
+                corners.add(p);
+            }
+        if (corners.size() < 2) return null;
+        for (int i = 1; i < corners.size(); i++)
+            for (int s = 0; s < 12; s++)
+                line.add(new float[]{corners.get(i - 1)[0] + (corners.get(i)[0] - corners.get(i - 1)[0]) * s / 12,
+                    corners.get(i - 1)[1] + (corners.get(i)[1] - corners.get(i - 1)[1]) * s / 12});
+        line.add(corners.get(corners.size() - 1));
+        for (int i = 0; i < line.size(); i++) {
+            int r = Math.min(3, Math.min(i, line.size() - 1 - i));
+            float x = 0, y = 0;
+            for (int d = -r; d <= r; d++) { x += line.get(i + d)[0]; y += line.get(i + d)[1]; }
+            smooth.add(new float[]{x / (2 * r + 1), y / (2 * r + 1)});
+        }
+        return smooth;
+    }
+
+    /** How often the word drawn is found. */
+    static final class Drawn {
+        int words, first, three;
+        final List<Long> times = new ArrayList<>();
+
+        void add(String before, List<float[]> path, String w, Predicate<String> right, boolean verbose) {
+            lm.history(before);
+            long t = System.nanoTime();
+            List<String> found = lm.swipe(Text.context(before), geo.trace(path), geo.centres());
+            times.add(System.nanoTime() - t);
+            words++;
+            int at = 0;
+            while (at < found.size() && !right.test(found.get(at))) at++;
+            if (at < found.size() && at < 3) three++;
+            if (at == 0 && !found.isEmpty()) first++;
+            else if (verbose) System.out.println("  " + before + "[" + w + "] " + found);
+        }
+
+        @Override public String toString() {
+            return String.format(Locale.ROOT, "first %.1f%%, among 3 %.1f%%   %s", 100.0 * first / words,
+                    100.0 * three / words, speed(times));
+        }
+    }
+
+    static Drawn swipes(List<String> text, double noise, boolean verbose) {
+        rnd = new Random(3);
+        Drawn drawn = new Drawn();
+        for (String s : text) {
+            StringBuilder before = new StringBuilder();
+            for (String w : s.split(" ")) {
+                List<float[]> path = draw(w, noise);
+                if (path != null) drawn.add(before.toString(), path, w, w::equalsIgnoreCase, verbose);
+                before.append(w).append(' ');
+            }
+        }
+        return drawn;
+    }
+
+    static float[] centre(char c) {
+        for (Key k : keys) if (k.code == c) return new float[]{k.cx(), k.cy()};
+        return null;
+    }
+
+    /** Swipes of real people: lines of the word, the text before it and the path, x y in keys from the middle of q. */
+    static Drawn real(List<String> lines, boolean verbose) {
+        float[] q = centre('q'), p = centre('p'), z = centre('z');
+        Drawn drawn = new Drawn();
+        for (String line : lines) {
+            String[] f = line.split("\t"), v = f[2].split(" ");
+            List<float[]> path = new ArrayList<>();
+            for (int i = 0; i + 1 < v.length; i += 2)
+                path.add(new float[]{q[0] + Float.parseFloat(v[i]) * (p[0] - q[0]) / 9,
+                        q[1] + Float.parseFloat(v[i + 1]) * (z[1] - q[1]) / 2});
+            // the data has no apostrophes
+            if (path.size() > 1) drawn.add(f[1], path, f[0], w -> plain(w, true).equalsIgnoreCase(f[0]), verbose);
+        }
+        return drawn;
+    }
+
     static String speed(List<Long> times) {
         Collections.sort(times);
         return String.format(Locale.ROOT, "median %.2f ms, 99%% %.2f ms", times.get(times.size() / 2) / 1e6,
@@ -159,6 +247,7 @@ public class Eval {
     static LanguageModel model() {
         LanguageModel m = new LanguageModel();
         for (int i = 0; i < bases.size(); i++) m.addBase(bases.get(i), nets.get(i));
+        m.swiper(swiper);
         return m;
     }
 
@@ -356,7 +445,7 @@ public class Eval {
         }
         lm = model();
         int count = a.length > 2 ? Integer.parseInt(a[2]) : 1000, person = 0;
-        boolean verbose = false;
+        boolean verbose = false, real = false;
         for (int i = 3; i < a.length; i++) {
             String[] f = a[i].split("=");
             if (f[0].equals("v")) verbose = true;
@@ -364,6 +453,10 @@ public class Eval {
             else if (f[0].equals("DX")) dx = Float.parseFloat(f[1]);
             else if (f[0].equals("DY")) dy = Float.parseFloat(f[1]);
             else if (f[0].equals("ADAPT")) adapt = true;
+            else if (f[0].equals("REAL")) real = true;
+            else if (f[0].equals("SWIPER")) try (InputStream in = new FileInputStream(f[1])) {
+                lm.swiper(swiper = new SwipeModel(in));
+            }
             else if (f[0].equals("PERSON")) person = Integer.parseInt(f[1]);
             else if (f[0].equals("LEFT")) left = Double.parseDouble(f[1]);
             else if (f[0].equals("HITBOX")) hitbox = Float.parseFloat(f[1]);
@@ -375,12 +468,19 @@ public class Eval {
         for (List<Key> r : rows) keys.addAll(r);
         List<String> all = Files.readAllLines(Path.of(a[1])), text = new ArrayList<>();
         if (person > 0) { people(all, count, person, verbose); return; }
+        if (real) {
+            Drawn drawn = real(all, verbose);
+            System.out.println("real swipes " + drawn.words + ": " + drawn);
+            return;
+        }
         Collections.shuffle(all, new Random(1));
         for (String s : all)
             if (text.size() < count && s.matches("[\\p{L}' ,.!?]+") && words(s).length > 3)
                 text.add(String.join(" ", words(s)));
 
         foresee(text);
+        for (double noise : new double[]{.1, .2, .3})
+            System.out.printf(Locale.ROOT, "swipe noise %.1f: %s%n", noise, swipes(text, noise, verbose));
         for (double[] m : new double[][]{{0, 0}, {.2, .005}, {.27, .01}, {.35, .02}}) type(text, m[0], m[1], verbose);
     }
 

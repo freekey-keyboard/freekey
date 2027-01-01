@@ -32,9 +32,18 @@ final class TouchModel {
     private static final int MEMORY = 400;    // older touches fade, so that a new grip is learned too
     private static final float SHIFT = 0.25f; // the centre of a key moves by this much at most
 
+    private static final int DRAWN = 26;      // the place of drawn words in leans, after the letters
+    private static final double STEP = 0.25;  // keys between two points of a drawn word
+    private static final int MAX_STEPS = 120; // longer ones get as many, wider apart
+    private static final float NOWHERE = 99;  // where a letter without a key is, in keys
+
     private final HashMap<Character, Key> byChar = new HashMap<>();
 
-    private final Lean[] leans = new Lean[26]; // one for each letter
+    /**
+     * One for each letter, and one for the ends of drawn words, whatever the letter: a sliding finger may lean
+     * differently from a tapping one.
+     */
+    private final Lean[] leans = new Lean[DRAWN + 1];
 
     TouchModel() { Arrays.setAll(leans, i -> new Lean(0, 0, 0)); }
 
@@ -84,9 +93,9 @@ final class TouchModel {
         return logGauss(k, x, y) + lambda * Math.log((1 - EVEN) * (p == null ? 0 : p) + EVEN / 26);
     }
 
-    private double logGauss(Key k, float x, float y) {
+    double logGauss(Key k, float x, float y) {
         int letter = Text.fold((char) k.code) - 'a';
-        if (letter >= 0 && letter < leans.length) {
+        if (letter >= 0 && letter < DRAWN) {
             x -= leans[letter].shiftX() * k.w;
             y -= leans[letter].shiftY() * k.h;
         }
@@ -94,6 +103,47 @@ final class TouchModel {
         double unit = k.w / k.weight, dx = Math.max(0, Math.abs(x - k.cx()) - (k.w - unit) / 2) / (0.5 * unit),
                 dy = (y - k.cy()) / (0.5 * k.h);
         return -0.5 * (dx * dx + dy * dy);
+    }
+
+    /** Where a drawn word passes for each letter, in keys. */
+    float[][] centres() {
+        float[][] c = new float[26][];
+        for (int i = 0; i < 26; i++) {
+            Key k = byChar.get((char) ('a' + i));
+            c[i] = k == null ? new float[]{NOWHERE, NOWHERE}
+                    : new float[]{k.cx() / k.w + leans[DRAWN].shiftX(), k.cy() / k.h + leans[DRAWN].shiftY()};
+        }
+        return c;
+    }
+
+    /** The finger's path in keys, as evenly spaced points: how fast it moved does not matter. */
+    float[][] trace(List<float[]> points) {
+        Key q = byChar.get('q');
+        double length = 0;
+        for (int i = 1; i < points.size(); i++) length += distance(q, points.get(i - 1), points.get(i));
+        int n = (int) Math.max(2, Math.min(MAX_STEPS, length / STEP));
+        float[][] out = new float[n + 1][];
+        float[] last = points.get(0), end = points.get(points.size() - 1);
+        out[0] = new float[]{last[0] / q.w, last[1] / q.h};
+        out[n] = new float[]{end[0] / q.w, end[1] / q.h};
+        double done = 0;
+        int at = 1;
+        for (int i = 1; i < points.size(); i++) {
+            float[] p = points.get(i);
+            double d = distance(q, last, p);
+            for (; at < n && at * length / n <= done + d; at++) {
+                float u = (float) ((at * length / n - done) / d);
+                out[at] = new float[]{(last[0] + (p[0] - last[0]) * u) / q.w, (last[1] + (p[1] - last[1]) * u) / q.h};
+            }
+            done += d;
+            last = p;
+        }
+        for (; at < n; at++) out[at] = out[n]; // rounding
+        return out;
+    }
+
+    private static double distance(Key q, float[] a, float[] b) {
+        return Math.hypot((a[0] - b[0]) / q.w, (a[1] - b[1]) / q.h);
     }
 
     /** The user confirmed {@code word}, typed with these touches. */
@@ -106,6 +156,13 @@ final class TouchModel {
         }
     }
 
+    /** The user accepted {@code word}, drawn with this path: only its ends are surely meant for a letter. */
+    void learnDrawn(String word, List<float[]> path) {
+        String w = BaseModel.key(word);
+        learn(leans[DRAWN], w.charAt(0), path.get(0));
+        learn(leans[DRAWN], w.charAt(w.length() - 1), path.get(path.size() - 1));
+    }
+
     private void learn(Lean lean, char letter, float[] t) {
         Key k = byChar.get(Text.fold(letter));
         if (t == null || k == null) return;
@@ -116,7 +173,7 @@ final class TouchModel {
     /** What was learned, as lines of the user's file; no typed text can be told from it. */
     String snapshot() {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < leans.length; i++) {
+        for (int i = 0; i < leans.length; i++) { // DRAWN takes the character after z
             Lean l = leans[i];
             if (l.touches > 0)
                 sb.append("t\t").append((char) ('a' + i)).append('\t').append(l.touches).append('\t').append(l.x)
@@ -131,7 +188,7 @@ final class TouchModel {
         for (String line : file.split("\n")) {
             String[] f = line.split("\t");
             if (f.length != 5 || !f[0].equals("t") || f[1].length() != 1 || f[1].charAt(0) < 'a'
-                    || f[1].charAt(0) > 'z') continue;
+                    || f[1].charAt(0) > 'a' + DRAWN) continue;
             try {
                 float n = Float.parseFloat(f[2]), dx = Float.parseFloat(f[3]), dy = Float.parseFloat(f[4]);
                 if (n > 0 && Math.abs(dx) <= 1 && Math.abs(dy) <= 1)

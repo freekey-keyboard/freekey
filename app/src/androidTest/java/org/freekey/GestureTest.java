@@ -3,12 +3,81 @@ package org.freekey;
 import static org.junit.Assert.*;
 
 import android.os.SystemClock;
+import android.text.InputType;
 import android.view.MotionEvent;
 
 import org.junit.Test;
 
-/** Sliding on or holding the space bar and the delete key. */
+/** Drawing words, and sliding on or holding the space bar and the delete key. */
 public class GestureTest extends KeyboardHarness {
+    // ------------------------------------------------------------ drawn words
+
+    @Test public void drawingAWordTypesIt() throws Exception {
+        openText();
+        swipe("hello");
+        expect("Hello");
+        swipe("people");               // the space comes by itself
+        expect("Hello people");
+        type(".");
+        expect("Hello people. ");
+        swipe("thanks");
+        expect("Hello people. Thanks");
+        type("a");                     // tapping after a drawn word starts another one
+        expect("Hello people. Thanks a");
+    }
+
+    @Test public void drawnWordCanBeReplacedOrDeleted() throws Exception {
+        openText();
+        swipe("hello");
+        expect("Hello");
+        String other = keyboard.strip[0];
+        assertFalse(other.isEmpty());
+        tapSuggestion(0);
+        expect(other + " ");
+        swipe("people");
+        expect(other + " people");
+        tap(Key.DELETE);
+        expect(other + " ");
+    }
+
+    @Test public void aDigitAfterADrawnWordIsANumber() throws Exception {
+        openText();
+        swipe("house");
+        tap(Key.SYMBOLS);
+        type("3 ");
+        expect("House 3 ");
+    }
+
+    @Test public void aDrawnWordIsCompleteAlsoWhenTheAppRestartsTheInput() throws Exception {
+        openText();
+        swipe("house");
+        restart();
+        type("a ");
+        expect("House a ");
+    }
+
+    @Test public void shiftBeforeADrawnWordIsKept() throws Exception {
+        openText();
+        swipe("visit");
+        tap(Key.SHIFT);
+        swipe("house");
+        expect("Visit House");
+    }
+
+    @Test public void swipingCanBeTurnedOffAndIsOffInPasswords() throws Exception {
+        Prefs.store(app).edit().putString("long_press", "5000").commit(); // a slow finger is not the point here
+        openText(); // with the dictionaries still loading no field would swipe
+        close();
+        open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0);
+        swipe("hello");
+        expect("h");
+        close();
+        Prefs.store(app).edit().putBoolean("swipe", false).commit();
+        openText();
+        swipe("hello");
+        expect("H");
+    }
+
     // ------------------------------------------------------------ space bar
 
     @Test public void slidingOnSpaceMovesTheCursor() throws Exception {

@@ -84,6 +84,24 @@ public class LearningTest extends KeyboardHarness {
         closeAndSave();
     }
 
+    @Test public void drawnWordIsTheContextOfTheNext() throws Exception {
+        openText();
+        type("very ");
+        swipe("good");
+        type("people ");
+        expect("Very good people ");
+        closeAndSave();
+        assertTrue(saved().contains("b\tgood\tpeople\t"));
+    }
+
+    @Test public void drawnWordsTeachWhereTheFingerPasses() throws Exception {
+        openText();
+        swipe("hello");
+        type(".");
+        closeAndSave();
+        assertTrue(saved().contains("\nt\t{\t2.0\t")); // both ends
+    }
+
     @Test public void aWordTakenBackAndLeftAsItWasIsLearnedOnce() throws Exception {
         openText();
         type("the zorbex ");

@@ -14,7 +14,7 @@
     <string name="types_summary">Suggerimenti: %1$s · correzione: %2$s</string>
     <string name="your_data">I tuoi dati</string>
     <string name="data_summary">%1$s · impara come scrivi: %2$s</string>
-    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice.</string>
+    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice. Dati degli swipe: FUTO.</string>
     <string name="yes">sì</string>
     <string name="no">no</string>
     <string name="colors">Colori</string>
@@ -30,6 +30,8 @@
     <string name="suggestions">Suggerimenti e predizioni</string>
     <string name="autocorrect">Correzione automatica</string>
     <string name="autocorrect_help">Backspace subito dopo annulla la correzione</string>
+    <string name="swipe">Scrittura a scorrimento</string>
+    <string name="swipe_help">Scorri il dito da una lettera all’altra senza staccarlo</string>
     <string name="autocaps">Maiuscola automatica</string>
     <string name="quick_period">Doppio spazio inserisce il punto</string>
     <string name="space_after_punctuation">Spazio dopo la punteggiatura</string>

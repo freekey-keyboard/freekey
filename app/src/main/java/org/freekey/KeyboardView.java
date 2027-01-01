@@ -25,6 +25,7 @@ final class KeyboardView extends View {
     interface Listener {
         void onKey(Key key, float x, float y);
         void onText(String text);
+        void onSwipe(List<float[]> path); // a word drawn over the letters
         void onDeleteWord();
         void onSuggestion(int index, boolean longPress);
         void onCursor(int direction);
@@ -44,6 +45,7 @@ final class KeyboardView extends View {
         Key key;
         boolean done;     // already emitted (rollover, delete)
         boolean cursor;   // sliding on the space bar
+        List<float[]> path; // drawing a word over the letters
         String alts;      // open long-press picker
         int alt;
         int repeats;      // of delete, held
@@ -65,6 +67,7 @@ final class KeyboardView extends View {
     String[] strip = {"", "", ""};
     private boolean tools; // the strip shows the toolbar instead of the suggestions
     private Map<Character, Double> next;
+    boolean swipe;        // words can be drawn: set by the service
     private boolean shift, capsLock;
     private String enterLabel = "↵";
     private float keyH;
@@ -185,7 +188,12 @@ final class KeyboardView extends View {
                 down(id, e.getX(i), e.getY(i));
                 break;
             case MotionEvent.ACTION_MOVE:
-                for (int k = 0; k < e.getPointerCount(); k++) move(e.getPointerId(k), e.getX(k));
+                for (int k = 0; k < e.getPointerCount(); k++) {
+                    for (int h = 0; h < e.getHistorySize(); h++)
+                        draw(e.getPointerId(k), e.getHistoricalX(k, h), e.getHistoricalY(k, h));
+                    draw(e.getPointerId(k), e.getX(k), e.getY(k));
+                    move(e.getPointerId(k), e.getX(k));
+                }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
@@ -248,6 +256,19 @@ final class KeyboardView extends View {
         if (prefs.vibrate) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
+    /** Leaving a letter without lifting the finger draws a word. */
+    private void draw(int id, float x, float y) {
+        Press p = find(id);
+        if (p == null || p.done || p.alts != null || !p.key.isLetter()) return;
+        if (p.path == null) {
+            if (!swipe || presses.size() > 1 || Math.hypot((x - p.x) / p.key.w, (y - p.y) / p.key.h) < 0.9) return;
+            removeCallbacks(p.held);
+            p.path = new ArrayList<>();
+            p.path.add(new float[]{p.x, p.y});
+        }
+        p.path.add(new float[]{x, y});
+    }
+
     private void move(int id, float x) {
         Press p = find(id);
         if (p == null) return;
@@ -296,7 +317,8 @@ final class KeyboardView extends View {
     private void emit(Press p) {
         if (p.done) return;
         finish(p);
-        listener.onKey(touchModel.pick(keys, p.key, p.x, p.y, next, prefs.hitbox), p.x, p.y);
+        if (p.path != null) listener.onSwipe(p.path);
+        else listener.onKey(touchModel.pick(keys, p.key, p.x, p.y, next, prefs.hitbox), p.x, p.y);
     }
 
     /** The key has been typed, or never will be. */
@@ -401,7 +423,7 @@ final class KeyboardView extends View {
                     keyH * 0.2f);
     }
 
-    /** What a finger adds: the long-press picker, or the key popping up. */
+    /** What a finger adds: the long-press picker, the trace of a drawn word, or the key popping up. */
     private void drawPress(Canvas c, Press p) {
         if (p.alts != null) {
             float y = Math.max(0, p.key.y - keyH);
@@ -410,6 +432,16 @@ final class KeyboardView extends View {
                 roundRect(c, x, y, p.key.w, keyH, i == p.alt ? prefs.accent : Look.mix(prefs.key, prefs.text, 0.15f));
                 text(c, alt(p, i), x + p.key.w / 2, y + keyH / 2, i == p.alt ? prefs.onAccent : prefs.text, bigText());
             }
+        } else if (p.path != null) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(5 * dp);
+            paint.setColor(Look.alpha(prefs.accent, 200));
+            for (int i = 1; i < p.path.size(); i++) {
+                float[] from = p.path.get(i - 1), to = p.path.get(i);
+                c.drawLine(from[0], from[1], to[0], to[1], paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
         } else if (prefs.popup && !p.done && !p.key.isSpecial()) {
             float w = p.key.w * 1.3f, x = Math.max(0, Math.min(p.key.cx() - w / 2, getWidth() - w));
             float y = Math.max(0, p.key.y - keyH * 1.05f);
@@ -419,7 +451,7 @@ final class KeyboardView extends View {
     }
 
     private boolean isDown(Key k) {
-        for (Press p : presses) if (p.key == k) return true;
+        for (Press p : presses) if (p.key == k && p.path == null) return true;
         return false;
     }
 
