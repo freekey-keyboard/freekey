@@ -35,6 +35,7 @@ final class KeyboardView extends View {
         void onSwitchKeyboard();
         void onTool(int tool); // one of the TOOL_ constants
         void onResized();  // the new size has been stored
+        void onToolsShown();
     }
 
     static final int TOOL_PASTE = 0, TOOL_CLIPS = 1, TOOL_RESIZE = 2, TOOL_THEME = 3, TOOL_SETTINGS = 4, TOOL_EMOJI = 5;
@@ -118,7 +119,8 @@ final class KeyboardView extends View {
     }
 
     void setStrip(String[] s, Map<Character, Double> nextLetters) { strip = s; next = nextLetters; invalidate(); }
-    void setTools(boolean on) { tools = on; invalidate(); }
+    void setTools(boolean on) { tools = on; listener.onToolsShown(); invalidate(); }
+    boolean tools() { return tools; }
     void setShift(boolean s, boolean caps) { shift = s; capsLock = caps; invalidate(); }
     void setEnterLabel(String l) { enterLabel = l; invalidate(); }
 
@@ -323,10 +325,10 @@ final class KeyboardView extends View {
     // ---------------------------------------------------------------- strip
 
     /** Where the words are, or the tools' cells: after the square button that opens the toolbar. */
-    private float wordsLeft() { return boxLeft() + stripH; }
+    float wordsLeft() { return boxLeft() + stripH; }
 
     /** Without the square buttons: the toolbar's and the emoji. */
-    private float wordsWidth() { return boxWidth() - 2 * stripH; }
+    float wordsWidth() { return boxWidth() - 2 * stripH; }
 
     private int cellCount() { return tools ? toolNames.length : strip.length; }
     private float cellW() { return (tools ? boxWidth() - stripH : wordsWidth()) / cellCount(); }

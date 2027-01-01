@@ -1,6 +1,7 @@
 package org.freekey;
 
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipDescription;
@@ -10,6 +11,7 @@ import android.content.Intent;
 import android.graphics.Paint;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
@@ -24,6 +26,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InlineSuggestionsRequest;
+import android.view.inputmethod.InlineSuggestionsResponse;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
@@ -71,6 +75,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private final TouchModel touch = new TouchModel();
     private Prefs prefs;
     private KeyboardView view;
+    private final InlineChips chips = new InlineChips(this);
     private boolean destroyed;
     private EmojiView emojiView;
     private List<List<List<String>>> emoji = new ArrayList<>(); // see Emojis.parse; empty while loading
@@ -176,6 +181,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         both.addView(view,
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         both.addView(emojiView);
+        both.addView(chips.over(view), new FrameLayout.LayoutParams(0, 0));
         showPage(Key.PAGE_LETTERS);
         return both;
     }
@@ -255,6 +261,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         view.setPage(page, prefs);
         if (page == Key.PAGE_EMOJI) emojiView.open(prefs, remember);
         else if (emojiQuery == null) emojiView.hide();
+        arrangeChips();
     }
 
     private void reloadPrefs() {
@@ -270,12 +277,33 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onFinishInputView(boolean finishing) {
         super.onFinishInputView(finishing);
+        chips.clear();
         forget();
         if (emojiQuery != null) {
             emojiQuery = null;
             emojiView.hide(); // or its cursor would blink on
         }
         saveModel();
+    }
+
+    // ---------------------------------------------------------------- autofill
+
+    @TargetApi(30)
+    @Override public InlineSuggestionsRequest onCreateInlineSuggestionsRequest(Bundle uiExtras) {
+        return chips.request();
+    }
+
+    @TargetApi(30)
+    @Override public boolean onInlineSuggestionsResponse(InlineSuggestionsResponse response) {
+        chips.show(response.getInlineSuggestions());
+        return true;
+    }
+
+    @Override public void onToolsShown() { arrangeChips(); }
+
+    /** The chips lie over the words of the strip: whatever takes the place of the words hides them. */
+    private void arrangeChips() {
+        chips.arrange(!view.tools() && !view.resizing && view.page != Key.PAGE_EMOJI && emojiQuery == null);
     }
 
     @Override public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
@@ -720,6 +748,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 break;
             case KeyboardView.TOOL_RESIZE:
                 view.startResize();
+                arrangeChips();
                 break;
             case KeyboardView.TOOL_EMOJI:
                 showPage(Key.PAGE_EMOJI);
@@ -792,6 +821,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onResized() {
         reloadPrefs();
         view.setPage(view.page, prefs);
+        arrangeChips();
         keysMoved();
         refresh();
     }

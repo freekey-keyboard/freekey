@@ -517,6 +517,7 @@ public final class SettingsActivity extends MenuActivity {
         @Override public void onSuggestion(int index, boolean longPress) { }
         @Override public void onCursor(int direction) { }
         @Override public void onSwitchKeyboard() { }
+        @Override public void onToolsShown() { }
         @Override public void onTool(int tool) { if (tool == KeyboardView.TOOL_RESIZE) open(SIZE); }
         @Override public void onResized() { open(LOOK); }
     }
