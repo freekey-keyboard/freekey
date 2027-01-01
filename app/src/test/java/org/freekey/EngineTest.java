@@ -9,6 +9,7 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,7 +18,7 @@ import java.util.Random;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-/** The keys, the predictions and the learning, with the real dictionaries. */
+/** The keys, the predictions and the learning, with the real dictionaries and networks. */
 public class EngineTest {
     static final String[] START = Text.context("");
     static List<List<Key>> rows;
@@ -37,8 +38,9 @@ public class EngineTest {
     static LanguageModel model(String... languages) throws Exception {
         LanguageModel m = new LanguageModel();
         for (String l : languages)
-            try (FileInputStream in = new FileInputStream("src/main/res/raw/" + l + ".bin")) {
-                m.addBase(new BaseModel(in));
+            try (FileInputStream in = new FileInputStream("src/main/res/raw/" + l + ".bin");
+                 FileInputStream net = new FileInputStream("src/main/res/raw/" + l + "_net.bin")) {
+                m.addBase(new BaseModel(in), new NeuralModel(net));
             }
         return m;
     }
@@ -230,6 +232,12 @@ public class EngineTest {
         assertTrue(m.snapshot().contains("\nu\tin\t1\n"));
     }
 
+    @Test public void aNameOfOneLanguageDoesNotCapitalizeTheOther() throws Exception {
+        LanguageModel m = model("en", "it");
+        m.history("that the ");
+        assertEquals("garden", space(m, "that the ", "garden"));
+    }
+
     @Test public void aNameDoesNotCapitalizeTheWordItIsMadeOf() throws Exception {
         LanguageModel m = model("en");
         for (int i = 0; i < 5; i++) m.wrote("New", "New", true);
@@ -323,6 +331,41 @@ public class EngineTest {
         assertEquals("unknown words say nothing", "form", again(lm, "it is ", "form", "zorbex"));
     }
 
+    /**
+     * On text drawn from the model: until a network has thought the dictionaries guess alone, then as
+     * if it had thought at once.
+     */
+    @Test public void aNetworkThinkingApartEndsAsIfItHadThoughtAtOnce() throws Exception {
+        long seed = 1;
+        Random r = new Random(seed);
+        LanguageModel now = model("it", "en"), apart = model("it", "en");
+        List<Runnable> thinking = new ArrayList<>();
+        apart.thinkOn(thinking::add, () -> {});
+        HashSet<String> seen = new HashSet<>(); // what a network has thought once it knows
+        int tried = 0, changed = 0;
+        while (tried < 30) {
+            StringBuilder text = new StringBuilder();
+            for (int n = r.nextInt(8); n >= 0; n--) {
+                List<String> next = now.predictNext(Text.context(text.toString()), 5);
+                text.append(next.get(r.nextInt(next.size()))).append(' ');
+            }
+            if (!seen.add(text.toString())) continue;
+            tried++;
+            String[] prev = Text.context(text.toString());
+            String m = "seed " + seed + ": " + text;
+            now.history(text.toString());
+            apart.history(text.toString());
+            List<String> waiting = apart.predictNext(prev, 3);
+            assertFalse(m, thinking.isEmpty());
+            thinking.forEach(Runnable::run);
+            thinking.clear();
+            List<String> thought = now.predictNext(prev, 3);
+            assertEquals(m, thought, apart.predictNext(prev, 3));
+            if (!thought.equals(waiting)) changed++;
+        }
+        assertTrue("seed " + seed + ": the networks never changed a prediction", changed > 0);
+    }
+
     /** On text drawn from the model: a space missed after a short word comes back once the next word is known. */
     @Test public void aMissedSpaceComesBackWithTheNextWord() {
         long seed = 1;
@@ -346,6 +389,13 @@ public class EngineTest {
         System.out.println(m);
         assertTrue(m, back > tried * 0.9);
         assertTrue(m, apart > tried * 0.97);
+    }
+
+    @Test public void aNewLineIsANewSentence() throws Exception {
+        LanguageModel a = model("en"), b = model("en");
+        a.history("I want to\n");
+        b.history("I want to.\n");
+        assertEquals(b.predictNext(Text.context("I want to.\n"), 3), a.predictNext(Text.context("I want to\n"), 3));
     }
 
     @Test public void completesWords() {

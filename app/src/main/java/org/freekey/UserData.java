@@ -35,8 +35,9 @@ final class UserData {
         LanguageModel m = new LanguageModel();
         for (String l : p.langs.split(",")) {
             boolean en = l.equals("en");
-            try (InputStream in = c.getResources().openRawResource(en ? R.raw.en : R.raw.it)) {
-                m.addBase(new BaseModel(in));
+            try (InputStream in = c.getResources().openRawResource(en ? R.raw.en : R.raw.it);
+                 InputStream net = c.getResources().openRawResource(en ? R.raw.en_net : R.raw.it_net)) {
+                m.addBase(new BaseModel(in), new NeuralModel(net));
             } catch (IOException e) {
                 Log.e(TAG, "cannot read dictionary " + l, e);
             }

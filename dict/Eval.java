@@ -9,8 +9,9 @@ import java.util.*;
  * key among the letters is typed: apostrophes, and the contractions that have them, are not measured.
  *   javac -d classes -sourcepath app/src/main/java dict/Eval.java
  *   java -cp classes org.freekey.Eval model.bin[,other.bin] sentences.txt [count] [NAME=value ...]
- * NAME: a constant of LanguageModel; HITBOX, its strength; DX, DY, how far off this finger always lands, in keys;
- * ADAPT=1, learn that; JOIN=0, never change the word before; v, print the mistakes.
+ * Each model with its network, model_net.bin, if there is one beside it.
+ * NAME: a constant of LanguageModel; NTOP, the one of NeuralModel; HITBOX, its strength; DX, DY, how far off this
+ * finger always lands, in keys; ADAPT=1, learn that; JOIN=0, never change the word before; v, print the mistakes.
  * PERSON=lines: instead of all this, count people write that many consecutive lines each, and the model learns as
  * they type. LEFT: which share of the wrong words they leave there; v, print every word; java -ea, check that
  * nothing is seen too early.
@@ -18,6 +19,7 @@ import java.util.*;
 public class Eval {
     static LanguageModel lm;
     static List<BaseModel> bases = new ArrayList<>();
+    static List<NeuralModel> nets = new ArrayList<>();
     static List<List<Key>> rows = Key.page(Key.PAGE_LETTERS, false, Key.NUMBERS_ROW);
     static List<Key> keys = new ArrayList<>();
     static TouchModel geo = new TouchModel();
@@ -63,6 +65,7 @@ public class Eval {
         StringBuilder out = new StringBuilder(before), word = new StringBuilder();
         List<float[]> touches = new ArrayList<>();
         String[] prev = Text.context(before);
+        lm.history(before);
         String lastTyped = null, lastOut = null; // the word before, when only a space separates it from this one
         List<float[]> lastTouches = null;
         String[] lastPrev = null;
@@ -120,6 +123,7 @@ public class Eval {
                 out.append((char) k.code);
                 if (k.code != ' ') out.append(' ');
                 prev = Text.context(out.toString());
+                lm.history(out.toString());
             }
         }
         return out.append(word).substring(before.length());
@@ -154,7 +158,7 @@ public class Eval {
 
     static LanguageModel model() {
         LanguageModel m = new LanguageModel();
-        for (BaseModel b : bases) m.addBase(b);
+        for (int i = 0; i < bases.size(); i++) m.addBase(bases.get(i), nets.get(i));
         return m;
     }
 
@@ -343,7 +347,13 @@ public class Eval {
     }
 
     public static void main(String[] a) throws Exception {
-        for (String f : a[0].split(",")) try (InputStream in = new FileInputStream(f)) { bases.add(new BaseModel(in)); }
+        for (String f : a[0].split(",")) {
+            try (InputStream in = new FileInputStream(f)) { bases.add(new BaseModel(in)); }
+            File file = new File(f.replaceFirst("\\.bin$", "_net.bin"));
+            NeuralModel net = null;
+            if (file.exists()) try (InputStream in = new FileInputStream(file)) { net = new NeuralModel(in); }
+            nets.add(net);
+        }
         lm = model();
         int count = a.length > 2 ? Integer.parseInt(a[2]) : 1000, person = 0;
         boolean verbose = false;
@@ -357,6 +367,7 @@ public class Eval {
             else if (f[0].equals("PERSON")) person = Integer.parseInt(f[1]);
             else if (f[0].equals("LEFT")) left = Double.parseDouble(f[1]);
             else if (f[0].equals("HITBOX")) hitbox = Float.parseFloat(f[1]);
+            else if (f[0].equals("NTOP")) NeuralModel.TOP = Integer.parseInt(f[1]);
             else LanguageModel.class.getDeclaredField(f[0]).setDouble(null, Double.parseDouble(f[1]));
         }
         Key.layout(rows, 0, 1080, 0, 150);
@@ -380,6 +391,7 @@ public class Eval {
         for (String s : text) {
             StringBuilder before = new StringBuilder();
             for (String w : s.split(" ")) {
+                lm.history(before.toString());
                 String[] prev = Text.context(before.toString());
                 if (among3(lm.predictNext(prev, 3), w)) top3++;
                 if (w.length() > 2) { longer++; if (among3(strip(prev, w.substring(0, 2)), w)) two++; }

@@ -12,17 +12,20 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * On-device language model: one {@link BaseModel} per language, plus the words learned from what the user types,
- * and what follows their last word and their last two.
+ * On-device language model: one {@link BaseModel} per language, with the {@link NeuralModel} that reads the text
+ * before, plus the words learned from what the user types, and what follows their last word and their last two.
  * Pure Java, never touches the Internet.
  *
  * Word ranking = ln P(word | words before) + likelihood of the actual touch points, aligned with the word's letters:
  * a key mistaken for its neighbour, a missed, extra or doubled letter, two letters swapped, or a word not finished yet.
  *
- * One thread at a time: the one that loads it hands it over to the main one. Only {@link #isDirty} and {@link #unsaved}
- * may be called from any other.
+ * One thread at a time: the one that loads it hands it over to the main one. Only {@link #isDirty} and {@link
+ * #unsaved} may be called from any other. The networks think on a thread of their own ({@link #thinkOn}), which
+ * touches nothing else of the model.
  */
 final class LanguageModel {
     // What is not final is set by dict/Eval, by name, to tune it.
@@ -55,6 +58,9 @@ final class LanguageModel {
 
     /** With several languages, the least each one counts, and how often a word is met that a language does not know. */
     static double ANY_LANGUAGE = 0.05, FOREIGN = 1e-6;
+    /** The share of P given to the networks, to each as much as its language is spoken. */
+    static double NET = 0.6;
+    private static final int SPOKEN = 12; // the last words, which say what language is spoken
 
     static final int TOP = 5;         // the words a search keeps
     private static final int CUTS = 6;        // the places where one word is tried as two
@@ -66,8 +72,16 @@ final class LanguageModel {
 
     // One entry for each language
     final List<BaseModel> bases = new ArrayList<>();
+    private final List<Reading> readings = new ArrayList<>(); // null where there is no network
     // by node of the dictionary's trie: the repeated uses from there down
     final List<int[]> uses = new ArrayList<>();
+    private double[] spoken;                                  // the share of each in the last SPOKEN words
+
+    private Executor thinker = Runnable::run;
+    private Runnable thought = () -> {};
+    private volatile int thoughts; // how many times a network has thought: only the thinker writes it
+    private final AtomicInteger waiting = new AtomicInteger(); // the thoughts asked for and not over yet
+    private boolean untold; // there are new thoughts since the last run of thought: only the thinker uses it
 
     // What the user taught
 
@@ -101,13 +115,52 @@ final class LanguageModel {
 
     // ---------------------------------------------------------------- loading
 
-    /** A language. */
-    void addBase(BaseModel m) {
+    /** A language: its dictionary and, if it has one, its network. */
+    void addBase(BaseModel m, NeuralModel net) {
         bases.add(m);
+        readings.add(net == null ? null : new Reading(net));
         uses.add(new int[m.word.length]);
         userIds.clear();
+        for (Reading r : readings) if (r != null) Arrays.fill(r.found, null);
         contexts.clear();
         recount();
+    }
+
+    // ---------------------------------------------------------------- the networks
+
+    /**
+     * Where the networks think, and what runs there when no thought is left to finish; until then the dictionaries
+     * guess alone. By default they think when asked.
+     */
+    void thinkOn(Executor thinker, Runnable thought) {
+        this.thinker = thinker;
+        this.thought = thought;
+    }
+
+    private void think(NeuralModel net, int[] ids) {
+        waiting.incrementAndGet();
+        thinker.execute(() -> {
+            if (net.known(ids) == null) { // or asked twice while waiting
+                net.think(ids);
+                thoughts++;
+                untold = true;
+            }
+            if (waiting.decrementAndGet() > 0 || !untold) return; // one word may need many thoughts: told once
+            untold = false;
+            thought.run();
+        });
+    }
+
+    /** The text before the word being typed: the networks read it, and its last words say what language is spoken. */
+    void history(String before) {
+        String[] all = before.replace('’', '\'').split("[^\\p{L}']+"),
+                last = Arrays.copyOfRange(all, Math.max(0, all.length - SPOKEN), all.length);
+        if (!String.join("", last).isEmpty()) { // with no words, the language of the text before
+            double[] share = shares(last);
+            if (!Arrays.equals(share, spoken)) contexts.clear();
+            spoken = share;
+        }
+        for (Reading r : readings) if (r != null && r.reads(before)) contexts.clear();
     }
 
     /** How much each language owns these words, all together, out of 1. */
@@ -124,6 +177,50 @@ final class LanguageModel {
         }
         for (int i = 0; i < share.length; i++) share[i] /= sum;
         return share;
+    }
+
+    /** A network and the ids of the text it has read. */
+    private static final class Reading {
+        final NeuralModel net;
+        private int[] text;
+        // Text.context() -> ids up to there
+        private final HashMap<List<String>, int[]> at = new HashMap<>(), afterTwo = new HashMap<>();
+        final int[][] found; // by word of the network: its id in each dictionary, once looked up
+
+        Reading(NeuralModel net) { this.net = net; found = new int[net.words.length][]; }
+
+        /** False if this is the text it has read. */
+        boolean reads(String before) {
+            int[] ids = net.ids(before);
+            if (Arrays.equals(ids, text)) return false;
+            text = ids;
+            at.clear();
+            afterTwo.clear();
+            for (int p = 0; p <= before.length(); p++) {
+                if (p > 0 && p < before.length()
+                        && (!Text.inWord(before.charAt(p)) || Text.inWord(before.charAt(p - 1)))) continue;
+                String s = before.substring(0, p);
+                String[] k = Text.context(s);
+                int[] up = net.ids(s);
+                at.put(Arrays.asList(k), up);
+                afterTwo.put(Arrays.asList(k[1], k[2]), up);
+            }
+            return true;
+        }
+
+        /**
+         * The ids of the text read, up to where these words were the last three, or with another word in
+         * the place of the last one.
+         */
+        int[] ids(String[] prev) {
+            int[] ids = at.get(Arrays.asList(prev));
+            if (ids != null || prev[2] == null) return ids;
+            ids = afterTwo.get(Arrays.asList(prev[0], prev[1]));
+            if (ids == null) return null;
+            int[] w = net.ids(prev[2]), more = Arrays.copyOf(ids, ids.length + w.length - 1);
+            System.arraycopy(w, 1, more, ids.length, w.length - 1);
+            return more;
+        }
     }
 
     /** Reads the user's file written by {@link #snapshot}. Bad lines are skipped, never fatal. */
@@ -391,7 +488,8 @@ final class LanguageModel {
     private Context context(String[] prev) {
         List<String> k = Arrays.asList(prev.clone());
         Context c = contexts.get(k);
-        if (c == null) contexts.put(k, c = new Context(prev.clone()));
+        // a network may know it now
+        if (c == null || c.waiting && c.thoughts != thoughts) contexts.put(k, c = new Context(prev.clone()));
         return c;
     }
 
@@ -406,13 +504,16 @@ final class LanguageModel {
         // per language: weight of a word's frequency out of context
         final double[] unigram = new double[bases.size()];
         // what each use of a word, whatever was before, adds to its P: see often()
-        final double use;
+        double use;
         final HashMap<String, Double> likely = new HashMap<>(); // P of the words this context, or the user, favours
         final List<Map.Entry<String, Double>> byChance;         // the same, most likely first
         // what the user writes after the last word, after the last two
         final List<Usage> usages = new ArrayList<>();
+        boolean waiting;                                        // for a network that is still thinking about it
+        final int thoughts = LanguageModel.this.thoughts;
 
         Context(String[] prev) {
+            NeuralModel.Next[] foreseen = foreseen(prev);
             double[] languages = languages(prev);
             for (int k = 0; k < prev.length; k++) prev[k] = contextOf(prev[k]);
             double[] met = met(prev, languages);
@@ -426,6 +527,7 @@ final class LanguageModel {
             }
             use = addSequences(prev, dictionary, languages) / (ANYWHERE + allUses);
             likely.replaceAll((w, p) -> p + often(w));
+            addForeseen(foreseen, languages);
             for (String w : favourites) {
                 Guess g = chance(w);
                 likely.put(g.word, g.p);
@@ -434,6 +536,19 @@ final class LanguageModel {
             if (!removed.isEmpty()) likely.keySet().removeIf(LanguageModel.this::forgotten);
             byChance = new ArrayList<>(likely.entrySet());
             byChance.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        }
+
+        /** What each network expects; null where there is none, or it is still thinking. */
+        private NeuralModel.Next[] foreseen(String[] prev) {
+            NeuralModel.Next[] next = new NeuralModel.Next[readings.size()];
+            for (int i = 0; i < next.length; i++) {
+                Reading r = readings.get(i);
+                int[] ids = r == null ? null : r.ids(prev);
+                if (ids == null) continue;
+                if (r.net.known(ids) == null) think(r.net, ids);
+                waiting |= (next[i] = r.net.known(ids)) == null;
+            }
+            return next;
         }
 
         /**
@@ -461,6 +576,30 @@ final class LanguageModel {
                     likely.merge(b.words[e.getKey()], e.getValue() + unigram[i] * b.freq[e.getKey()], Double::sum);
             }
             return left;
+        }
+
+        /** Gives the networks their share of P, taken from all that is known without them. */
+        private void addForeseen(NeuralModel.Next[] foreseen, double[] languages) {
+            // a network's word: its P without them, what they add
+            HashMap<String, Double> alone = new HashMap<>(), added = new HashMap<>();
+            double left = 1;
+            for (int i = 0; i < foreseen.length; i++) if (foreseen[i] != null) {
+                double share = NET * (spoken == null ? languages[i] : spoken[i]);
+                left -= share;
+                Reading r = readings.get(i);
+                for (int t : foreseen[i].top()) {
+                    String word = r.net.words[t];
+                    if (r.found[t] == null) r.found[t] = spelled(word);
+                    alone.putIfAbsent(word, chance(word, r.found[t]).p);
+                    added.merge(word, share * foreseen[i].p()[t], Double::sum);
+                }
+            }
+            if (left == 1) return;
+            final double keep = left;
+            for (int i = 0; i < unigram.length; i++) unigram[i] *= keep;
+            use *= keep;
+            likely.replaceAll((w, p) -> keep * p);
+            added.forEach((w, p) -> likely.put(w, keep * alone.get(w) + p));
         }
 
         /** How much each language counts here: as much as the words before are its own. */
@@ -595,6 +734,14 @@ final class LanguageModel {
         int[] ids = new int[bases.size()];
         for (int i = 0; i < ids.length; i++)
             ids[i] = anyForm ? bases.get(i).findKey(BaseModel.key(w)) : bases.get(i).find(w);
+        return ids;
+    }
+
+    /** Its ids where it is written exactly like this: "garden" is not the "Garden" of the other language. */
+    private int[] spelled(String w) {
+        int[] ids = ids(w, false);
+        for (int i = 0; i < ids.length; i++)
+            if (ids[i] != BaseModel.NONE && !bases.get(i).words[ids[i]].equals(w)) ids[i] = BaseModel.NONE;
         return ids;
     }
 
@@ -841,7 +988,7 @@ final class LanguageModel {
     }
 
     /** A map that holds {@code max} entries at most: the one not used for the longest time makes room. */
-    private static <K, V> Map<K, V> recent(int max) {
+    static <K, V> Map<K, V> recent(int max) {
         return new LinkedHashMap<>(16, 0.75f, true) {
             @Override protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > max; }
         };

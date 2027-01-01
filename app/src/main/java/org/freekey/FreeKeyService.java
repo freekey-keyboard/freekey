@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /** The keyboard: turns keys into text and feeds the language model. */
@@ -37,6 +39,8 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private static final String SPACED = ".,;:!?…"; // what may get a space after it
     // two taps this close: caps lock on shift, a full stop on space
     private static final int LOCK_MILLIS = 300, PERIOD_MILLIS = 600;
+    // the networks': typing never waits for them
+    private static final ExecutorService THINKER = Executors.newSingleThreadExecutor();
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TouchModel touch = new TouchModel();
@@ -89,6 +93,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onDestroy() {
         destroyed = true;
         saveModel();
+        if (lm != null) lm.thinkOn(THINKER, () -> {});
         super.onDestroy();
     }
 
@@ -211,6 +216,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 // superseded
                 if (destroyed || wanted.clearStamp != prefs.clearStamp || !wanted.langs.equals(prefs.langs)) return;
                 lm = m;
+                m.thinkOn(THINKER, () -> main.post(() -> { if (lm == m && view != null && asked == null) refresh(); }));
                 touch.load(user);
                 if (view != null) refresh();
             });
@@ -682,7 +688,9 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     /** The words before the one being typed. */
     private String[] prev() {
-        return Text.context(field.beforeWord());
+        String before = field.beforeWord();
+        if (lm != null) lm.history(before);
+        return Text.context(before);
     }
 
     /** Forgets the word being typed; its text stays. */

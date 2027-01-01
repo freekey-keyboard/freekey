@@ -149,7 +149,7 @@ public class KeyboardTest extends KeyboardHarness {
 
     @Test public void theNextWordCorrectsTheOneBefore() throws Exception {
         openText();
-        type("it was form my ");
+        type("it was form my "); // "it is form" is corrected at once when the networks have read "it is"
         expect("It was from my ");
         tap(Key.DELETE);
         expect("It was form my ");
