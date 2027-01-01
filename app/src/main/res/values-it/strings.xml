@@ -20,6 +20,7 @@
     <string name="quick_period">Doppio spazio inserisce il punto</string>
     <string name="space_after_punctuation">Spazio dopo la punteggiatura</string>
     <string name="space_after_punctuation_help">Si aggiunge da solo dopo . , ; : ! ? alla fine di una parola, tranne nei campi per indirizzi web ed email.</string>
+    <string name="cursor">Sposta il cursore scorrendo sullo spazio</string>
     <string name="on_touch">Al tocco</string>
     <string name="long_press_time">Durata pressione lunga</string>
     <string name="vibration">Vibrazione</string>

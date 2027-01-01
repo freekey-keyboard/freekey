@@ -149,6 +149,7 @@ public final class SettingsActivity extends MenuActivity {
         flag(c, Prefs.QUICK_PERIOD, R.string.quick_period, 0, prefs.quickPeriod);
         flag(c, Prefs.SPACE_AFTER_PUNCTUATION, R.string.space_after_punctuation, R.string.space_after_punctuation_help,
                 prefs.spaceAfterPunctuation);
+        flag(c, Prefs.CURSOR, R.string.cursor, 0, prefs.cursor);
         kit.label(box, R.string.on_touch);
         c = kit.card(box);
         kit.heading(c, R.string.long_press_time);
@@ -219,5 +220,8 @@ public final class SettingsActivity extends MenuActivity {
     private final class NoTyping implements KeyboardView.Listener {
         @Override public void onKey(Key key) { }
         @Override public void onText(String text) { }
+        @Override public void onDeleteWord() { }
+        @Override public void onCursor(int direction) { }
+        @Override public void onSwitchKeyboard() { }
     }
 }

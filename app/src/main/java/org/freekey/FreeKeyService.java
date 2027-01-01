@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -208,6 +209,21 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         autoShift();
     }
 
+    @Override public void onDeleteWord() {
+        if (field == null) return;
+        if (info.inputType == InputType.TYPE_NULL) { // its text cannot be read: one char at a time
+            deleteOne();
+            return;
+        }
+        String b = field.before(Field.KEEP);
+        int i = b.length();
+        while (i > 0 && !Character.isLetterOrDigit(b.charAt(i - 1))) i--;
+        while (i > 0 && (Character.isLetterOrDigit(b.charAt(i - 1)) || "'’".indexOf(b.charAt(i - 1)) >= 0)) i--;
+        if (i < b.length()) field.rewrite(b.length() - i, "");
+        autoSpaced = false;
+        autoShift();
+    }
+
     private void delete() {
         autoSpaced = false;
         deleteOne();
@@ -218,6 +234,23 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private void deleteOne() {
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
         field.deleted();
+    }
+
+    @Override public void onCursor(int direction) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        // At the edges an arrow key would move the focus out of the field. Only what is after the
+        // cursor must be asked for.
+        CharSequence side = direction < 0 ? field.before(1) : ic.getTextAfterCursor(1, 0);
+        if (side != null && side.length() == 0 && info.inputType != InputType.TYPE_NULL) return;
+        autoSpaced = false;
+        sendDownUpKeyEvents(direction < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
+        field.stepped(direction, side);
+        autoShift();
+    }
+
+    @Override public void onSwitchKeyboard() {
+        getSystemService(InputMethodManager.class).showInputMethodPicker();
     }
 
     // ---------------------------------------------------------------- helpers

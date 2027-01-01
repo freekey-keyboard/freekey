@@ -117,4 +117,26 @@ public class FieldTest {
         selected.deleted();
         assertEquals("ab", selected.before(64));
     }
+
+    @Test public void arrowsMoveOverWhatIsKnown() {
+        App app = new App("a😀");
+        Field f = open(app);
+        int asked = app.asked;
+        f.stepped(-1, "😀");
+        assertEquals("a", f.before(64));
+        assertFalse(f.moved(3, 1, 1));
+        f.stepped(1, "😀");
+        assertEquals("a😀", f.before(64));
+        assertFalse(f.moved(1, 3, 3));
+        assertEquals(asked, app.asked);
+    }
+
+    @Test public void anArrowIntoTheUnknownBelievesTheNextReport() {
+        App app = new App("ab");
+        Field f = open(app);
+        f.stepped(1, null);
+        app.text.append("c");
+        assertTrue(f.moved(2, 3, 3));
+        assertEquals("abc", f.before(64));
+    }
 }

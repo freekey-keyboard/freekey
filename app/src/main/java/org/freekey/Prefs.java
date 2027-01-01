@@ -13,14 +13,14 @@ final class Prefs {
             AUTOCAPS = "autocaps",
             // the released betas gave it this name
             QUICK_PERIOD = "quick_period", SPACE_AFTER_PUNCTUATION = "space_after_period",
-            VIBRATE = "vibrate", SOUND = "sound";
+            CURSOR = "cursor", VIBRATE = "vibrate", SOUND = "sound";
 
     /** The themes. */
     static final String LIGHT = "light", AMOLED = "amoled";
 
     final int background, key, special, text, accent = 0xFF4F8EF7, onAccent;
     final boolean altHints, largeText, popup, autocaps, quickPeriod, spaceAfterPunctuation,
-            vibrate, sound;
+            cursor, vibrate, sound;
     final int longPress;
     final String theme;
 
@@ -38,6 +38,7 @@ final class Prefs {
         autocaps = s.getBoolean(AUTOCAPS, true);
         quickPeriod = s.getBoolean(QUICK_PERIOD, true);
         spaceAfterPunctuation = s.getBoolean(SPACE_AFTER_PUNCTUATION, true);
+        cursor = s.getBoolean(CURSOR, true);
         vibrate = s.getBoolean(VIBRATE, true);
         sound = s.getBoolean(SOUND, false);
     }

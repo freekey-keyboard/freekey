@@ -134,6 +134,12 @@ abstract class KeyboardHarness {
         touch(MotionEvent.ACTION_UP, x, y);
     }
 
+    void holdAt(float x, float y, long ms) {
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        SystemClock.sleep(ms);
+        touch(MotionEvent.ACTION_UP, x, y);
+    }
+
     private long downTime;
 
     void touch(int action, float x, float y) {

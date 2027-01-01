@@ -21,6 +21,7 @@
     <string name="quick_period">Double space types a full stop</string>
     <string name="space_after_punctuation">Space after punctuation</string>
     <string name="space_after_punctuation_help">Added by itself after . , ; : ! ? at the end of a word, except in web and email address fields.</string>
+    <string name="cursor">Slide on the space bar to move the cursor</string>
     <string name="on_touch">On touch</string>
     <string name="long_press_time">Long-press time</string>
     <string name="vibration">Vibration</string>

@@ -19,6 +19,7 @@ final class Field {
     private int cursor;      // where the cursor will be once the app has carried out everything asked so far
     int reported;            // where the app has last said it is
     private boolean selected; // some text is selected: the next edit replaces it
+    private boolean lost;     // where the cursor went is unknown: the next report is believed
 
     /** {@code fresh}: nothing suggests that the app has changed the text after it wrote {@code info}. */
     Field(InputConnection ic, EditorInfo info, boolean fresh) {
@@ -92,11 +93,25 @@ final class Field {
         cursor -= n;
     }
 
+    /** An arrow key has moved the cursor over {@code passed}: what is before it is known without asking the app. */
+    void stepped(int direction, CharSequence passed) {
+        // moved() asks
+        if (selected || direction < 0 && left.length() == 0 || direction > 0 && passed == null) { lost = true; return; }
+        if (direction < 0) {
+            int n = Character.charCount(left.codePointBefore(left.length()));
+            left.setLength(left.length() - n);
+            cursor -= n;
+        } else {
+            left.append(passed);
+            cursor += passed.length();
+        }
+    }
+
     /** Called with the position the app reports. True when somebody else moved the cursor or changed the text. */
     boolean moved(int oldStart, int start, int end) {
         boolean followed = oldStart == reported; // or the app has changed the text while this field was being opened
         reported = start;
-        if (start == end) {
+        if (start == end && !lost) {
             if (start == cursor) {
                 // Deleting may have used up the text we knew. Only now has the app deleted it too, and
                 // can tell what comes before.
@@ -109,6 +124,7 @@ final class Field {
             // The app is only catching up with fast typing: it moves towards the place we expect.
             if (followed && (long) (start - oldStart) * (cursor - start) >= 0) return false;
         }
+        lost = false;
         selected = start != end;
         cursor = Math.min(start, end);
         left.replace(0, left.length(), ask());

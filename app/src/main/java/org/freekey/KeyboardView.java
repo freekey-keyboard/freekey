@@ -21,15 +21,23 @@ final class KeyboardView extends View {
     interface Listener {
         void onKey(Key key);
         void onText(String text);
+        void onDeleteWord();
+        void onCursor(int direction);
+        void onSwitchKeyboard();
     }
+
+    private static final int HOLD_DELETE = 400; // ms; the other keys wait as long as the settings say
 
     private static final class Press {
         int id;
         float x;          // where the finger landed
+        float lastX;      // sliding on the space bar or on delete: where the last step was made
         Key key;
         boolean done;     // already emitted (rollover, delete)
+        boolean cursor;   // sliding on the space bar
         String alts;      // open long-press picker
         int alt;
+        int repeats;      // of delete, held
         Runnable held;    // what happens if the finger stays
     }
 
@@ -134,11 +142,13 @@ final class KeyboardView extends View {
         Key k = Key.keyAt(rows, x, y);
         if (k == null) return;
         Press p = new Press();
-        p.id = id; p.x = x; p.key = k;
+        p.id = id; p.x = p.lastX = x; p.key = k;
         presses.add(p);
         feedback(k.code);
         if (k.code == Key.DELETE) {
             emit(p);
+            p.held = () -> repeat(p);
+            postDelayed(p.held, HOLD_DELETE);
         } else {
             p.held = () -> longPress(p);
             postDelayed(p.held, prefs.longPress);
@@ -146,23 +156,59 @@ final class KeyboardView extends View {
     }
 
     private void emitHeld() {
-        for (Press p : new ArrayList<>(presses)) if (p.alts == null) emit(p);
+        for (Press p : new ArrayList<>(presses)) if (p.alts == null && !p.cursor) emit(p);
+    }
+
+    /**
+     * Delete held: whole words, faster the longer it is held, up to a pace the finger can still
+     * stop at. A tap is one letter.
+     */
+    private void repeat(Press p) {
+        postDelayed(p.held, (int) Math.max(100, 250 * Math.pow(0.85, ++p.repeats)));
+        listener.onDeleteWord();
     }
 
     private void longPress(Press p) {
-        if (p.key.alts == null) return;
-        p.alts = p.key.alts;
-        invalidate();
+        if (p.key.code == ' ') {
+            p.done = true;
+            listener.onSwitchKeyboard();
+        } else if (p.key.alts != null) {
+            p.alts = p.key.alts;
+            invalidate();
+        } else {
+            return;
+        }
         if (prefs.vibrate) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     private void move(int id, float x) {
         Press p = find(id);
-        if (p == null || p.alts == null) return;
-        // Relative to the landing point, so holding still keeps the first alternative selected.
-        int first = (int) Math.floor((p.x - altsLeft(p)) / p.key.w);
-        int moved = (int) Math.floor((x - altsLeft(p)) / p.key.w);
-        p.alt = Math.max(0, Math.min(p.alts.length() - 1, Math.abs(moved - first)));
+        if (p == null) return;
+        if (p.key.code == Key.DELETE) {
+            for (float step = p.key.w * 0.6f; x < p.lastX - step; p.lastX -= step) {
+                removeCallbacks(p.held);
+                listener.onDeleteWord();
+            }
+            return;
+        }
+        if (p.alts != null) {
+            // Relative to the landing point, so holding still keeps the first alternative selected.
+            int first = (int) Math.floor((p.x - altsLeft(p)) / p.key.w);
+            int moved = (int) Math.floor((x - altsLeft(p)) / p.key.w);
+            p.alt = Math.max(0, Math.min(p.alts.length() - 1, Math.abs(moved - first)));
+        } else if (p.key.code == ' ' && prefs.cursor && !p.done) {
+            if (!p.cursor && Math.abs(x - p.x) > 24 * dp) {
+                p.cursor = true;
+                p.lastX = x;
+                removeCallbacks(p.held);
+            }
+            float step = 10 * dp;
+            while (p.cursor && Math.abs(x - p.lastX) >= step) {
+                int dir = x > p.lastX ? 1 : -1;
+                p.lastX += dir * step;
+                listener.onCursor(dir);
+            }
+        }
     }
 
     private void up(int id) {
@@ -172,7 +218,7 @@ final class KeyboardView extends View {
         removeCallbacks(p.held);
         if (p.done) return;
         if (p.alts != null) listener.onText(alt(p, p.alt));
-        else emit(p);
+        else if (!p.cursor) emit(p);
     }
 
     /** Sends the key, once. */

@@ -13,6 +13,10 @@
 
 It is currently in **beta**, for Android 7 and later; see [Releases](../../releases) for the latest version.
 
+## Features
+
+- **Gestures**: slide on space to move the cursor, hold backspace to delete whole words.
+
 ## Privacy
 
 No permissions, no Internet.
