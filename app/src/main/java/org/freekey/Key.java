@@ -1,12 +1,14 @@
 package org.freekey;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** One key. Plain Java (no Android types) so the touch model can be unit-tested on the JVM. */
 final class Key {
     static final int SHIFT = -1, SYMBOLS = -2, LETTERS = -3, ENTER = -4, DELETE = -5, SYMBOLS2 = -6;
-    static final int PAGE_LETTERS = 0, PAGE_SYMBOLS = 1, PAGE_SYMBOLS2 = 2;
+    static final int EMOJI_TABS = 0; // no key: the room for them on the emoji page
+    static final int PAGE_LETTERS = 0, PAGE_SYMBOLS = 1, PAGE_SYMBOLS2 = 2, PAGE_EMOJI = 3;
     /** Where the ?123 page puts the digits. */
     static final int NUMBERS_ROW = 0, NUMBERS_RIGHT = 1, NUMBERS_LEFT = 2;
 
@@ -57,6 +59,11 @@ final class Key {
             rows.add(third("=\\<", SYMBOLS2,
                     chars("\"*':;!?", new String[]{"«»“”", null, "‘’", null, null, "¡", "¿"})));
             rows.add(bottom("ABC", LETTERS, NUMBERS_ROW));
+        } else if (page == PAGE_EMOJI) { // the panel covers the empty rows: as many as the letters have
+            for (int i = numberRow ? 4 : 3; i > 0; i--) rows.add(new ArrayList<>());
+            // Between the two keys lie the panel's tabs, on a row lower than the others.
+            rows.add(Arrays.asList(new Key("ABC", LETTERS, null, 1.25f), new Key("", EMOJI_TABS, null, 7.5f),
+                    new Key("⌫", DELETE, null, 1.25f)));
         } else {
             rows.add(chars("~`|•√π÷×¶∆", new String[10]));
             rows.add(chars("£$¥^°={}[]", new String[10]));
@@ -133,7 +140,7 @@ final class Key {
      */
     static Key keyAt(List<List<Key>> rows, float px, float py) {
         if (rows.isEmpty()) return null;
-        Key last = rows.get(rows.size() - 1).get(0);
+        Key last = rows.get(rows.size() - 1).get(0); // the only row that is never empty
         int r = Math.max(0, rows.size() - 1 + (int) Math.floor((py - last.y) / last.h));
         if (r >= rows.size()) return null;
         Key best = null;

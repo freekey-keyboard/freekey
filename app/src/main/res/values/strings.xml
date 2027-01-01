@@ -15,7 +15,7 @@
     <string name="types_summary">Suggestions: %1$s · correction: %2$s</string>
     <string name="your_data">Your data</string>
     <string name="data_summary">%1$s · learns how you type: %2$s</string>
-    <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice. Swipe data: FUTO.</string>
+    <string name="about">Free software. No Internet permission: nothing leaves the phone. Language data: OpenSubtitles through OPUS, LibreOffice. Swipe data: FUTO. Emoji list and names: Unicode.</string>
     <string name="yes">yes</string>
     <string name="no">no</string>
     <string name="colors">Colours</string>
@@ -57,7 +57,7 @@
     <string name="learn">Learn how I type</string>
     <string name="learn_help">What it learns stays on the phone. Never in password fields or incognito.</string>
     <string name="clear_learned">Delete learned data</string>
-    <string name="clear_learned_ask">Delete all the learned words and typing habits? This cannot be undone.</string>
+    <string name="clear_learned_ask">Delete all the learned words and typing habits, the recent emoji and their skin tones? This cannot be undone.</string>
     <string name="delete">Delete</string>
     <string name="deleted">Data deleted</string>
     <string name="delete_failed">Error: data not deleted</string>
@@ -65,6 +65,7 @@
     <string name="hex_wrong">Not a valid colour: use the format #RRGGBB</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
+    <string name="clear">Clear</string>
     <string name="drag_edges">Drag the edges or the centre</string>
     <string name="reset">Reset</string>
     <string name="forgotten">“%1$s” will no longer be suggested</string>
@@ -140,5 +141,19 @@
         <item>Size</item>
         <item>Theme</item>
         <item>Settings</item>
+    </string-array>
+    <string name="search_emoji">Search emoji</string>
+    <string name="emoji_recent">Recent</string>
+    <string name="emoji_results">Results</string>
+    <string-array name="emoji_groups">
+        <item>Smileys</item>
+        <item>People</item>
+        <item>Animals and nature</item>
+        <item>Food and drink</item>
+        <item>Travel and places</item>
+        <item>Activities</item>
+        <item>Objects</item>
+        <item>Symbols</item>
+        <item>Flags</item>
     </string-array>
 </resources>

@@ -4,7 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.text.TextUtils;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /** Immutable snapshot of the settings, and the only place that knows their defaults. */
@@ -100,6 +103,17 @@ final class Prefs {
 
     /** Changes every time the user asks to clear the typing data. */
     static long clearStamp(Context c) { return store(c).getLong(CLEAR_STAMP, 0); }
+
+    /** What the emoji panel remembers, deleted with the learned data. */
+    static final String RECENT_EMOJI = "recent_emoji", EMOJI_TONES = "emoji_tones";
+
+    static List<String> emoji(Context c, String which) {
+        return Arrays.asList(TextUtils.split(store(c).getString(which, ""), " "));
+    }
+
+    static void saveEmoji(Context c, String which, List<String> emoji) {
+        store(c).edit().putString(which, TextUtils.join(" ", emoji)).apply();
+    }
 
     /** "#RRGGBB" to an opaque colour, or null. */
     static Integer parseColor(String s) {

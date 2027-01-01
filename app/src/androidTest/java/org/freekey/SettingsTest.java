@@ -20,6 +20,7 @@ import org.junit.runner.RunWith;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.function.Predicate;
 
 /** Drives the menus and checks what they store. */
@@ -111,6 +112,8 @@ public class SettingsTest {
 
     @Test public void clearingDataNeedsConfirmation() throws IOException {
         SafeFile.write(UserData.file(app), "FREEKEY1\nu\tzorbex\t3\n");
+        for (String which : new String[]{Prefs.RECENT_EMOJI, Prefs.EMOJI_TONES})
+            Prefs.saveEmoji(app, which, Collections.singletonList("👋🏽"));
         click(page(SettingsActivity.DATA));
         click(app.getString(R.string.clear_learned));
         click(app.getString(R.string.cancel));
@@ -118,6 +121,8 @@ public class SettingsTest {
         click(app.getString(R.string.clear_learned));
         click(app.getString(R.string.delete));
         assertFalse(UserData.file(app).exists());
+        assertTrue(Prefs.emoji(app, Prefs.RECENT_EMOJI).isEmpty());
+        assertTrue(Prefs.emoji(app, Prefs.EMOJI_TONES).isEmpty());
     }
 
     @Test public void anUnknownPageOpensTheHome() {

@@ -3,6 +3,7 @@ package org.freekey;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.Paint;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Handler;
@@ -10,21 +11,30 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,6 +44,7 @@ import java.util.regex.Pattern;
 
 /** The keyboard: turns keys into text and feeds the language model. */
 public final class FreeKeyService extends InputMethodService implements KeyboardView.Listener {
+    private static final String TAG = "FreeKey"; // never log typed text
     private static final Pattern ADDRESS = Pattern.compile("[./:@]");
     private static final int CAPITALS = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS
             | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
@@ -52,6 +63,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     private Prefs prefs;
     private KeyboardView view;
     private boolean destroyed;
+    private EmojiView emojiView;
+    private List<List<List<String>>> emoji = new ArrayList<>(); // see Emojis.parse; empty while loading
+    private Map<String, Emojis.Names> emojiNames = new HashMap<>();
+    private String emojiQuery; // the name of the emoji being searched for, as typed so far; null when not searching
     private Field field;      // null until a field is being edited
     private LanguageModel lm; // null while loading; only touched on the main thread
 
@@ -96,6 +111,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         prefs = new Prefs(this);
         followTheFinger();
         loadModel();
+        loadEmoji();
     }
 
     /**
@@ -126,8 +142,14 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public View onCreateInputView() {
         view = new KeyboardView(this, this, touch);
+        emojiView = new EmojiView(this, view, this::onEmoji, this::searchEmoji);
+        emojiView.setGroups(emoji);
+        FrameLayout both = new FrameLayout(this);
+        both.addView(view,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        both.addView(emojiView);
         showPage(Key.PAGE_LETTERS);
-        return view;
+        return both;
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
@@ -154,6 +176,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         predictive = text && !password;
         uri = text && variation == InputType.TYPE_TEXT_VARIATION_URI;
         correcting = plain || uri;
+        boolean remembered = remember;
         remember = prefs.learn && !secret(editor);
         learning = predictive && plain && remember;
         boolean hadCaps = caps;
@@ -169,12 +192,14 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         boolean goesOn = sameKind && field.continues(old);
         if (goesOn && predictive) field.adopt(word.length());
         else forget();
+        if (!restarting || remember != remembered) emojiQuery = null;
         // some apps restart at every key
         if (!sameKind) capsLock = caps && (type & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0;
         if (!restarting) view.cancelPresses();
-        showPage(sameKind ? view.page : numeric ? Key.PAGE_SYMBOLS : Key.PAGE_LETTERS);
+        if (!sameKind || view.page != Key.PAGE_EMOJI || remember != remembered) // the open panel stays where it is
+            showPage(sameKind ? view.page : numeric ? Key.PAGE_SYMBOLS : Key.PAGE_LETTERS);
         view.setTools(false);
-        view.setEnterLabel(enterLabel());
+        labels();
         Window w = getWindow().getWindow();
         boolean light = prefs.theme.equals(Prefs.LIGHT);
         Look.systemBars(w, light);
@@ -198,7 +223,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     }
 
     private void showPage(int page) {
+        if (page == Key.PAGE_EMOJI) emojiQuery = null;
         view.setPage(page, prefs);
+        if (page == Key.PAGE_EMOJI) emojiView.open(prefs, remember);
+        else if (emojiQuery == null) emojiView.hide();
     }
 
     private void reloadPrefs() {
@@ -214,6 +242,10 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     @Override public void onFinishInputView(boolean finishing) {
         super.onFinishInputView(finishing);
         forget();
+        if (emojiQuery != null) {
+            emojiQuery = null;
+            emojiView.hide(); // or its cursor would blink on
+        }
         saveModel();
     }
 
@@ -250,6 +282,23 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         });
     }
 
+    private void loadEmoji() {
+        UserData.DISK.execute(() -> {
+            try (InputStream raw = getResources().openRawResource(R.raw.emoji);
+                 BufferedReader in = new BufferedReader(new InputStreamReader(raw, StandardCharsets.UTF_8))) {
+                Map<String, Emojis.Names> names = new HashMap<>();
+                List<List<List<String>>> all = Emojis.parse(in, new Paint()::hasGlyph, names);
+                main.post(() -> {
+                    emoji = all;
+                    emojiNames = names;
+                    if (emojiView != null) emojiView.setGroups(all);
+                });
+            } catch (IOException e) {
+                Log.e(TAG, "cannot read the emoji", e);
+            }
+        });
+    }
+
     private void saveModel() {
         // After "clear typing data" the in-memory copy is stale: never write it back.
         if (lm == null || !lm.isDirty() || Prefs.clearStamp(this) != prefs.clearStamp) return;
@@ -262,7 +311,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     // ---------------------------------------------------------------- keys
 
     @Override public void onKey(Key key, float x, float y) {
-        if (field == null) return;
+        if (field == null || emojiQuery != null && search(key)) return;
         if (key.code != Key.SHIFT) lastShift = 0;
         switch (key.code) {
             case Key.SHIFT:
@@ -291,7 +340,67 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onText(String text) {
         if (field == null) return;
+        if (emojiQuery != null) {
+            emojiQuery += text.toLowerCase(Locale.ROOT);
+            refresh();
+            return;
+        }
         type(text, null);
+        refresh();
+    }
+
+    /**
+     * The search of an emoji by name: "" starts it or clears the query, null goes back to the panel.
+     * The letters type the name.
+     */
+    private void searchEmoji(String query) {
+        if (query == null) {
+            showPage(Key.PAGE_EMOJI);
+            autoShift(); // the search had put it aside
+        } else if (emojiQuery == null) {
+            emojiQuery = query;
+            shift = capsLock = false;
+            showPage(Key.PAGE_LETTERS);
+            view.setShift(false, false);
+            view.setStrip(strip, null); // the letters are no longer those of the app's text
+        }
+        emojiQuery = query;
+        labels();
+        refresh();
+    }
+
+    /** While an emoji is searched for, space and enter say so: the app's own cursor keeps blinking in its field. */
+    private void labels() {
+        boolean searching = emojiQuery != null;
+        view.setSpaceLabel(searching ? getString(R.string.search_emoji) : null);
+        view.setEnterLabel(searching ? getString(R.string.key_done) : enterLabel());
+    }
+
+    /** A key while searching an emoji: false if it does what it always does. */
+    private boolean search(Key key) {
+        switch (key.code) {
+            case Key.DELETE:
+                if (!emojiQuery.isEmpty())
+                    emojiQuery = emojiQuery.substring(0, emojiQuery.offsetByCodePoints(emojiQuery.length(), -1));
+                break;
+            case Key.ENTER: searchEmoji(null); return true;
+            case ' ': emojiQuery += " "; break;
+            default:
+                if (key.code == Key.SHIFT) return true; // the word being typed in the app is not to change
+                if (key.code < 0) return false; // the pages
+                emojiQuery += key.label.toLowerCase(Locale.ROOT);
+        }
+        refresh();
+        return true;
+    }
+
+    /** Not through {@link #type}: some emoji, like the information sign, count as letters. */
+    private void onEmoji(String s) {
+        if (field == null) return;
+        if (word.length() > 0) commitWord(s, false, null);
+        else field.commit(s);
+        forget();
+        autoShift();
         refresh();
     }
 
@@ -399,7 +508,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
     }
 
     @Override public void onSwipe(List<float[]> drawing) {
-        if (field == null || lm == null || !predictive) return;
+        if (field == null || lm == null || !predictive || emojiQuery != null) return;
         if (touchesText()) {
             boolean shifted = shift; // by the user: the space must not undo it
             if (word.length() > 0) commitWord(" ", true, null);
@@ -433,6 +542,11 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onDeleteWord() {
         if (field == null) return;
+        if (emojiQuery != null) {
+            emojiQuery = emojiQuery.replaceFirst("\\S*\\s*$", "");
+            refresh();
+            return;
+        }
         if (info.inputType == InputType.TYPE_NULL) { // its text cannot be read: one char at a time
             deleteOne();
             return;
@@ -446,14 +560,22 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         } else {
             String b = field.before(Field.KEEP);
             int i = b.length();
-            while (i > 0 && !Character.isLetterOrDigit(b.charAt(i - 1))) i--;
-            while (i > 0 && (Character.isLetterOrDigit(b.charAt(i - 1)) || "'’".indexOf(b.charAt(i - 1)) >= 0)) i--;
+            while (i > 0 && !Character.isLetterOrDigit(b.charAt(i - 1)) && !endsEmoji(b.charAt(i - 1))) i--;
+            boolean onEmoji = i > 0 && endsEmoji(b.charAt(i - 1)); // one emoji counts as a word
+            while (!onEmoji && i > 0
+                    && (Character.isLetterOrDigit(b.charAt(i - 1)) || "'’".indexOf(b.charAt(i - 1)) >= 0)) i--;
             if (i < b.length()) field.rewrite(b.length() - i, "");
             if (!slip) takeBack(b.substring(i).replace('’', '\'').replaceAll("[^\\p{L}\\p{N}']+$", ""));
+            if (onEmoji) deleteOne();
         }
         forget();
         autoShift();
         refresh();
+    }
+
+    private static boolean endsEmoji(char c) {
+        return Character.isLowSurrogate(c) || c == '\uFE0F' || c == '\u20E3'
+                || Character.getType(c) == Character.OTHER_SYMBOL;
     }
 
     private void delete() {
@@ -528,7 +650,7 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
 
     @Override public void onCursor(int direction) {
         InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
+        if (ic == null || emojiQuery != null) return;
         // At the edges an arrow key would move the focus out of the field. Only what is after the
         // cursor must be asked for.
         CharSequence side = direction < 0 ? field.before(1) : ic.getTextAfterCursor(1, 0);
@@ -565,6 +687,9 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
                 break;
             case KeyboardView.TOOL_RESIZE:
                 view.startResize();
+                break;
+            case KeyboardView.TOOL_EMOJI:
+                showPage(Key.PAGE_EMOJI);
                 break;
             case KeyboardView.TOOL_THEME:
                 open(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.PAGE, SettingsActivity.LOOK));
@@ -693,6 +818,18 @@ public final class FreeKeyService extends InputMethodService implements Keyboard
         correction = null;
         joins = false;
         asked = null;
+        if (emojiQuery != null) {
+            List<String> shown = new ArrayList<>(), tones = Prefs.emoji(this, Prefs.EMOJI_TONES);
+            List<String> recent = remember ? Prefs.emoji(this, Prefs.RECENT_EMOJI) : Collections.emptyList();
+            if (emojiQuery.trim().isEmpty()) shown.addAll(recent);
+            else {
+                List<List<String>> found = Emojis.find(emoji, emojiNames, emojiQuery, recent);
+                for (List<String> e : found) shown.add(Emojis.shown(e, tones));
+            }
+            emojiView.search(emojiQuery, shown);
+            view.swipe = false;
+            return;
+        }
         if (predictive && lm != null) {
             String[] prev = prev();
             if (swiped != null) {

@@ -14,7 +14,7 @@
     <string name="types_summary">Suggerimenti: %1$s · correzione: %2$s</string>
     <string name="your_data">I tuoi dati</string>
     <string name="data_summary">%1$s · impara come scrivi: %2$s</string>
-    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice. Dati degli swipe: FUTO.</string>
+    <string name="about">Software libero. Nessun permesso Internet: niente lascia il telefono. Dati linguistici: OpenSubtitles tramite OPUS, LibreOffice. Dati degli swipe: FUTO. Lista e nomi delle emoji: Unicode.</string>
     <string name="yes">sì</string>
     <string name="no">no</string>
     <string name="colors">Colori</string>
@@ -56,7 +56,7 @@
     <string name="learn">Impara come scrivo</string>
     <string name="learn_help">Quello che impara resta sul telefono. Mai nei campi password o in incognito.</string>
     <string name="clear_learned">Cancella i dati appresi</string>
-    <string name="clear_learned_ask">Cancellare tutte le parole e le abitudini di scrittura apprese? Non si può annullare.</string>
+    <string name="clear_learned_ask">Cancellare tutte le parole e le abitudini di scrittura apprese, le emoji recenti e i loro toni di pelle? Non si può annullare.</string>
     <string name="delete">Cancella</string>
     <string name="deleted">Dati cancellati</string>
     <string name="delete_failed">Errore: dati non cancellati</string>
@@ -64,6 +64,7 @@
     <string name="hex_wrong">Colore non valido: usa il formato #RRGGBB</string>
     <string name="cancel">Annulla</string>
     <string name="back">Indietro</string>
+    <string name="clear">Svuota</string>
     <string name="drag_edges">Trascina i bordi o il centro</string>
     <string name="reset">Ripristina</string>
     <string name="forgotten">«%1$s» non verrà più suggerita</string>
@@ -139,5 +140,19 @@
         <item>Dimensioni</item>
         <item>Tema</item>
         <item>Impostazioni</item>
+    </string-array>
+    <string name="search_emoji">Cerca emoji</string>
+    <string name="emoji_recent">Recenti</string>
+    <string name="emoji_results">Risultati</string>
+    <string-array name="emoji_groups">
+        <item>Faccine</item>
+        <item>Persone</item>
+        <item>Animali e natura</item>
+        <item>Cibo e bevande</item>
+        <item>Viaggi e luoghi</item>
+        <item>Attività</item>
+        <item>Oggetti</item>
+        <item>Simboli</item>
+        <item>Bandiere</item>
     </string-array>
 </resources>

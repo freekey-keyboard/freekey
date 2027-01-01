@@ -91,11 +91,12 @@ final class UserData {
 
     static File file(Context c) { return new File(c.getFilesDir(), "user_model.txt"); }
 
-    /** Forgets what was learned. False if any of it is still there. */
+    /** Forgets what was learned, and the emoji used. False if any of it is still there. */
     static boolean clear(Context c) {
         synchronized (FILE) { // a save in progress would bring it back
             // Stamp first: a running keyboard stops saving and drops its in-memory copy when it sees it.
-            boolean stamped = Prefs.store(c).edit().putLong(Prefs.CLEAR_STAMP, System.currentTimeMillis()).commit();
+            boolean stamped = Prefs.store(c).edit().putLong(Prefs.CLEAR_STAMP, System.currentTimeMillis())
+                    .remove(Prefs.RECENT_EMOJI).remove(Prefs.EMOJI_TONES).commit();
             return SafeFile.delete(file(c)) && stamped;
         }
     }

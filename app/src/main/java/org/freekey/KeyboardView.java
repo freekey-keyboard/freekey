@@ -37,7 +37,7 @@ final class KeyboardView extends View {
         void onResized();  // the new size has been stored
     }
 
-    static final int TOOL_PASTE = 0, TOOL_RESIZE = 1, TOOL_THEME = 2, TOOL_SETTINGS = 3;
+    static final int TOOL_PASTE = 0, TOOL_RESIZE = 1, TOOL_THEME = 2, TOOL_SETTINGS = 3, TOOL_EMOJI = 4;
     private static final int[] TOOL_ICONS = {R.drawable.ic_paste, R.drawable.ic_resize, R.drawable.ic_look,
             R.drawable.ic_settings};
     // ms; the other keys wait as long as the settings say
@@ -74,7 +74,7 @@ final class KeyboardView extends View {
     private Map<Character, Double> next;
     boolean swipe;        // words can be drawn: set by the service
     private boolean shift, capsLock;
-    private String enterLabel = "↵";
+    private String enterLabel = "↵", spaceLabel = getResources().getString(R.string.app_name);
     private float keyH;
     int page;
     private float height, left, right, lift; // see Prefs; changed live while resizing
@@ -87,8 +87,8 @@ final class KeyboardView extends View {
     private int navBar;
 
     private final ArrayList<Press> presses = new ArrayList<>();
-    // Where a finger can land on the strip: on a cell, counted from 0, or on the square button before them
-    private static final int TOOLS_BUTTON = -1;
+    // Where a finger can land on the strip: on a cell, counted from 0, or on one of the square buttons beside them
+    private static final int TOOLS_BUTTON = -1, EMOJI_BUTTON = -2;
     private int stripPointer = -1, stripCell;
     private final Runnable stripHeld = this::holdSuggestion;
 
@@ -122,6 +122,12 @@ final class KeyboardView extends View {
     void setShift(boolean s, boolean caps) { shift = s; capsLock = caps; invalidate(); }
     void setEnterLabel(String l) { enterLabel = l; invalidate(); }
 
+    /** What the space bar says: null for the keyboard's name. */
+    void setSpaceLabel(String l) {
+        spaceLabel = l == null ? getResources().getString(R.string.app_name) : l;
+        invalidate();
+    }
+
     // ---------------------------------------------------------------- layout
 
     private void setSize(float height, float left, float right, float lift) {
@@ -141,17 +147,29 @@ final class KeyboardView extends View {
         height = Math.min(height, (room() - lift * dp) / rowsH());
         keyH = fullKeyH * height;
         Key.layout(rows, boxLeft(), boxWidth(), stripH, keyH);
+        if (page == Key.PAGE_EMOJI) { // a low last row, the room going to the emoji
+            float low = Math.min(keyH, 48 * dp);
+            for (Key k : rows.get(rows.size() - 1)) { k.y += k.h - low; k.h = low; }
+        }
         excludeBackGesture();
     }
 
-    private float boxLeft() { return left * getWidth(); }
-    private float boxWidth() { return (1 - left - right) * getWidth(); }
+    float boxLeft() { return left * getWidth(); }
+    float boxWidth() { return (1 - left - right) * getWidth(); }
     private float boxRight() { return boxLeft() + boxWidth(); }
     private float boxBottom() { return stripH + rows.size() * keyH; }
+    /** Everything above the last row. */
+    int panelHeight() { return Math.round(tabs().y); }
+
+    /** Where the emoji panel's tabs go, in the last row. */
+    Key tabs() { return rows.get(rows.size() - 1).get(1); }
+    int stripHeight() { return Math.round(stripH); }
 
     @Override protected void onMeasure(int ws, int hs) {
-        setMeasuredDimension(MeasureSpec.getSize(ws), (int) Math.ceil(boxBottom() + lift * dp) + navBar);
+        setMeasuredDimension(MeasureSpec.getSize(ws), fullHeight());
     }
+
+    int fullHeight() { return (int) Math.ceil(boxBottom() + lift * dp) + navBar; }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { layoutKeys(); }
 
@@ -307,12 +325,16 @@ final class KeyboardView extends View {
     /** Where the words are, or the tools' cells: after the square button that opens the toolbar. */
     private float wordsLeft() { return boxLeft() + stripH; }
 
-    private int cellCount() { return tools ? toolNames.length : strip.length; }
-    private float cellW() { return (boxWidth() - stripH) / cellCount(); }
+    /** Without the square buttons: the toolbar's and the emoji. */
+    private float wordsWidth() { return boxWidth() - 2 * stripH; }
 
-    /** The cell under x, or the button that opens the toolbar. */
+    private int cellCount() { return tools ? toolNames.length : strip.length; }
+    private float cellW() { return (tools ? boxWidth() - stripH : wordsWidth()) / cellCount(); }
+
+    /** The cell under x, or one of the buttons. */
     private int cell(float x) {
         if (x < wordsLeft()) return TOOLS_BUTTON;
+        if (!tools && boxRight() - x < stripH) return EMOJI_BUTTON;
         return Math.min(cellCount() - 1, (int) ((x - wordsLeft()) / cellW()));
     }
 
@@ -340,6 +362,9 @@ final class KeyboardView extends View {
         } else if (tools) {
             setTools(false);
             listener.onTool(stripCell);
+        } else if (stripCell < 0) {
+            emitHeld();
+            listener.onTool(TOOL_EMOJI);
         } else {
             listener.onSuggestion(stripCell, false);
         }
@@ -390,7 +415,7 @@ final class KeyboardView extends View {
         // Fast typing: a new finger commits the key still held by the previous one, in order.
         emitHeld();
         Key k = Key.keyAt(rows, x, y);
-        if (k == null) return;
+        if (k == null || k.code == Key.EMOJI_TABS) return;
         Press p = new Press();
         p.id = id; p.x = p.lastX = x; p.y = y; p.key = k;
         presses.add(p);
@@ -528,7 +553,7 @@ final class KeyboardView extends View {
         return altsGoLeft(p) ? p.key.x - (p.alts.length() - 1) * p.key.w : p.key.x;
     }
 
-    private void feedback(int code) {
+    void feedback(int code) {
         if (prefs.vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (!prefs.sound) return;
         int sound = code == Key.DELETE ? AudioManager.FX_KEYPRESS_DELETE
@@ -544,15 +569,15 @@ final class KeyboardView extends View {
         c.drawColor(prefs.background);
         paint.setTextAlign(Paint.Align.CENTER);
         drawStrip(c);
-        for (Key k : keys) drawKey(c, k);
+        for (Key k : keys) if (k.code != Key.EMOJI_TABS) drawKey(c, k);
         for (Press p : presses) drawPress(c, p);
         if (resizing) drawResize(c);
     }
 
     private void drawStrip(Canvas c) {
         float cellW = cellW(), middle = stripH / 2;
-        icon(c, tools ? R.drawable.ic_close : R.drawable.ic_tools, boxLeft() + middle, middle,
-                Look.alpha(prefs.text, 200));
+        int button = Look.alpha(prefs.text, 200);
+        icon(c, tools ? R.drawable.ic_close : R.drawable.ic_tools, boxLeft() + middle, middle, button);
         for (int i = 0; i < cellCount(); i++) {
             float x = wordsLeft() + i * cellW, cx = wordsLeft() + (i + 0.5f) * cellW;
             if (tools) {
@@ -573,6 +598,7 @@ final class KeyboardView extends View {
             }
         }
         paint.setTypeface(Typeface.DEFAULT);
+        if (!tools) icon(c, R.drawable.ic_emoji, boxRight() - middle, middle, button);
     }
 
     private float bigText() { return keyH * (prefs.largeText ? 0.48f : 0.40f); }
@@ -588,7 +614,7 @@ final class KeyboardView extends View {
         }
         float small = keyH * 0.26f;
         if (k.code == ' ') {
-            text(c, getResources().getString(R.string.app_name), k.cx(), k.cy(), Look.alpha(prefs.text, 110), small);
+            text(c, spaceLabel, k.cx(), k.cy(), Look.alpha(prefs.text, 110), small);
         } else {
             String l = k.code == Key.SHIFT && capsLock ? "⇪"
                     : k.code == Key.ENTER ? enterLabel
